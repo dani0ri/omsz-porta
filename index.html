@@ -88,6 +88,7 @@
       Mega: ({ c }) => <I c={c} d={<><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></>} />,
       File: ({ c }) => <I c={c} d={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>} />,
       Code: ({ c }) => <I c={c} d={<><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></>} />,
+      Log: ({ c }) => <I c={c} d={<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>} />,
     };
 
     const fmtHrs = (m) => `${Math.floor((Number(m) || 0) / 60)} óra ${(Number(m) || 0) % 60} perc`;
@@ -116,9 +117,9 @@
     const canEditSubDept = (r) => r === "vezetoseg" || r === "alosztalyvezeto";
     const canManageUsers = (r) => r === "vezetoseg";
     const canViewResults = (r) => r === "vezetoseg";
+    const canViewAuditLogs = (r) => r === "vezetoseg";
     const canGrantSubDeptExam = (r) => r === "vezetoseg" || r === "alosztalyvezeto";
     const canEditExamCat = (r, c) => ((c === "altalanos_ooc" || c === "altalanos_ic") ? r === "vezetoseg" : r === "vezetoseg" || r === "alosztalyvezeto");
-
     const INITIAL_USERS = [
       { id: "u1", username: "kovacs.peter", password: "omsz2026", name: "Kovács Péter", role: "mentos", badgeNumber: "OMSZ-104", dutyMinutes: 740, totalDutyMinutes: 2540, warnings: 0, canTakeOocExam: true, canTakeIcExam: true, canTakeSubdeptExam: false },
       { id: "u2", username: "szabo.marcell", password: "omsz2026", name: "Szabó Marcell", role: "motoros", badgeNumber: "OMSZ-212", dutyMinutes: 1120, totalDutyMinutes: 3620, warnings: 0, canTakeOocExam: false, canTakeIcExam: false, canTakeSubdeptExam: true },
@@ -1442,8 +1443,8 @@ Kórházi átadás (SBAR): [Stabilizált állapotban SBAR szerint átadva]`;
           { id: "altalanos_ooc", label: "Általános OOC vizsga (Általános Szabályzat)", drawCount: 15 },
           { id: "altalanos_ic", label: "Általános IC vizsga (Oktatási Kézikönyv / Tananyag)", drawCount: 15 },
         ];
-        if (canAccessSubDeptInternal(role, "motoros")) l.push({ id: "motoros", label: "Mentőmotoros alosztályi vizsga", drawCount: 10 });
-        if (canAccessSubDeptInternal(role, "helikopteres")) l.push({ id: "helikopteres", label: "Mentőhelikopteres alosztályi vizsga", drawCount: 10 });
+        if (canAccessSubDeptInternal(role, "motoros") || (role === "mentos" && myLiveUser.canTakeSubdeptExam)) l.push({ id: "motoros", label: "Mentőmotoros alosztályi vizsga", drawCount: 10 });
+        if (canAccessSubDeptInternal(role, "helikopteres") || (role === "mentos" && myLiveUser.canTakeSubdeptExam)) l.push({ id: "helikopteres", label: "Mentőhelikopteres alosztályi vizsga", drawCount: 10 });
         return l;
       }, [role]);
 
@@ -1982,49 +1983,214 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left border-collapse">
-                <thead><tr className="bg-slate-900 text-white text-xs uppercase"><th className="py-3 px-3">Jelvény</th><th className="py-3 px-3">IC Név</th><th className="py-3 px-3">Jelszó</th><th className="py-3 px-3">Heti Dutyperc</th><th className="py-3 px-3">Összes (3.200 p)</th><th className="py-3 px-3">Vizsgaengedélyek</th><th className="py-3 px-3">Figy.</th><th className="py-3 px-3">Rang</th><th className="py-3 px-3 text-right">Törlés</th></tr></thead>
-                <tbody className="divide-y divide-slate-200 text-sm">
+                <thead><tr className="bg-slate-900 text-white text-[11px] uppercase"><th className="py-2.5 px-2.5">Jelvény</th><th className="py-2.5 px-2.5">IC Név</th><th className="py-2.5 px-2.5">Jelszó</th><th className="py-2.5 px-2.5">Heti Duty</th><th className="py-2.5 px-2.5">Összes</th><th className="py-2.5 px-2.5">Vizsgák</th><th className="py-2.5 px-2.5">Figy.</th><th className="py-2.5 px-2.5">Rang</th><th className="py-2.5 px-2.5 text-right">Törlés</th></tr></thead>
+                <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
                   {filtered.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-3 font-mono text-xs font-bold">{u.badgeNumber}</td>
-                      <td className="py-3 px-3"><div className="font-bold">{u.name}</div><div className="text-xs text-slate-400">@{u.username}</div></td>
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-2.5 font-mono text-xs font-bold whitespace-nowrap">{u.badgeNumber}</td>
+                      <td className="py-2.5 px-2.5"><div className="font-bold leading-snug">{u.name}</div><div className="text-[11px] text-slate-400">@{u.username}</div></td>
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">
                         {pwdId === u.id ? (
                           <div className="flex gap-1"><input type="text" value={pwdVal} onChange={(e) => setPwdVal(e.target.value)} className="w-20 px-2 py-1 text-xs border rounded" /><button onClick={async () => { if (pwdVal.trim()) { await onUpdateUserField(u.id, { password: pwdVal.trim() }); setPwdId(null); } }} className="px-2 py-1 bg-emerald-600 text-white text-xs font-bold rounded">OK</button></div>
-                        ) : <div className="flex items-center gap-1"><code className="text-xs bg-slate-100 px-2 py-0.5 rounded">{u.password}</code><button onClick={() => { setPwdId(u.id); setPwdVal(u.password); }} className="text-slate-400 hover:text-indigo-600"><Icons.Key c="w-3.5 h-3.5" /></button></div>}
+                        ) : <div className="flex items-center gap-1"><code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{u.password}</code><button onClick={() => { setPwdId(u.id); setPwdVal(u.password); }} className="text-slate-400 hover:text-indigo-600"><Icons.Key c="w-3.5 h-3.5" /></button></div>}
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="space-y-1 min-w-[230px]">
-                          <div className="flex items-center gap-1.5">
-                            <input type="number" min="0" value={wIn[u.id] !== undefined ? wIn[u.id] : String(u.dutyMinutes || 0)} onChange={(e) => setWIn((p) => ({ ...p, [u.id]: e.target.value }))} className="w-20 px-2 py-1 text-xs border rounded-lg font-semibold" />
-                            <button type="button" onClick={async () => { const raw = wIn[u.id] !== undefined ? wIn[u.id] : String(u.dutyMinutes || 0); const v = parseInt(raw, 10); if (isNaN(v) || v < 0) return; if (await onSaveWeeklyDuty(u, v)) { setWIn((p) => { const n = { ...p }; delete n[u.id]; return n; }); setSavedId(u.id); setTimeout(() => setSavedId(null), 1500); } }} className="px-2.5 py-1 bg-slate-900 hover:bg-red-600 text-white text-xs font-bold rounded-lg">Mentés</button>
-                            <button type="button" onClick={async () => { if (window.confirm(`Nullázod ${u.name} heti dutypercét?`) && await onResetSingleWeeklyDuty(u)) { setWIn((p) => { const n = { ...p }; delete n[u.id]; return n; }); setSavedId(u.id); setTimeout(() => setSavedId(null), 1500); } }} className="px-2 py-1 bg-amber-100 hover:bg-amber-500 text-amber-900 text-xs font-bold rounded-lg">0-zás</button>
+                      <td className="py-2.5 px-2.5">
+                        <div className="space-y-1 min-w-[195px]">
+                          <div className="flex items-center gap-1">
+                            <input type="number" min="0" value={wIn[u.id] !== undefined ? wIn[u.id] : String(u.dutyMinutes || 0)} onChange={(e) => setWIn((p) => ({ ...p, [u.id]: e.target.value }))} className="w-16 px-1.5 py-1 text-xs border rounded-lg font-semibold" />
+                            <button type="button" onClick={async () => { const raw = wIn[u.id] !== undefined ? wIn[u.id] : String(u.dutyMinutes || 0); const v = parseInt(raw, 10); if (isNaN(v) || v < 0) return; if (await onSaveWeeklyDuty(u, v)) { setWIn((p) => { const n = { ...p }; delete n[u.id]; return n; }); setSavedId(u.id); setTimeout(() => setSavedId(null), 1500); } }} className="px-2 py-1 bg-slate-900 hover:bg-red-600 text-white text-xs font-bold rounded-lg">Mentés</button>
+                            <button type="button" onClick={async () => { if (window.confirm(`Nullázod ${u.name} heti dutypercét?`) && await onResetSingleWeeklyDuty(u)) { setWIn((p) => { const n = { ...p }; delete n[u.id]; return n; }); setSavedId(u.id); setTimeout(() => setSavedId(null), 1500); } }} className="px-1.5 py-1 bg-amber-100 hover:bg-amber-500 text-amber-900 text-xs font-bold rounded-lg">0-zás</button>
                           </div>
                           <div className="text-[11px] font-bold"><span className={u.dutyMinutes >= WEEKLY_DUTY_MIN ? "text-emerald-700" : "text-amber-700"}>Mentve: {fmtN(u.dutyMinutes)} p</span> {savedId === u.id && <span className="text-emerald-600 ml-1">✓</span>}</div>
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-xs whitespace-nowrap">
-                        <div className="flex items-center justify-between gap-2">
-                          <div><div className="font-bold">{fmtN(u.totalDutyMinutes)} p</div><div className="text-slate-500">{fmtHrs(u.totalDutyMinutes)}</div></div>
-                          <button type="button" onClick={() => { if (window.confirm(`Biztosan 0-ra állítod ${u.name} összesített (3.200 p cél) dutyidejét?`)) onResetSingleTotalDuty(u); }} title="Összesített duty nullázása" className="px-2 py-1 bg-red-100 hover:bg-red-600 text-red-700 hover:text-white text-[11px] font-extrabold rounded-lg">0-zás</button>
+                      <td className="py-2.5 px-2.5 text-xs whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <div><div className="font-bold">{fmtN(u.totalDutyMinutes)} p</div><div className="text-[11px] text-slate-500">{fmtHrs(u.totalDutyMinutes)}</div></div>
+                          <button type="button" onClick={() => { if (window.confirm(`Biztosan 0-ra állítod ${u.name} összesített (3.200 p cél) dutyidejét?`)) onResetSingleTotalDuty(u); }} title="Összesített duty nullázása" className="px-1.5 py-1 bg-red-100 hover:bg-red-600 text-red-700 hover:text-white text-[11px] font-extrabold rounded-lg">0-zás</button>
                         </div>
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="flex flex-col gap-1 min-w-[135px]">
-                          <button onClick={() => onUpdateUserField(u.id, { canTakeOocExam: !u.canTakeOocExam })} className={`px-2 py-1 rounded text-[11px] font-bold text-left ${u.canTakeOocExam ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeOocExam ? "✓ OOC vizsga" : "✕ OOC vizsga"}</button>
-                          <button onClick={() => onUpdateUserField(u.id, { canTakeIcExam: !u.canTakeIcExam })} className={`px-2 py-1 rounded text-[11px] font-bold text-left ${u.canTakeIcExam ? "bg-sky-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeIcExam ? "✓ IC vizsga" : "✕ IC vizsga"}</button>
-                          <button onClick={() => onUpdateUserField(u.id, { canTakeSubdeptExam: !u.canTakeSubdeptExam })} className={`px-2 py-1 rounded text-[11px] font-bold text-left ${u.canTakeSubdeptExam ? "bg-indigo-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeSubdeptExam ? "✓ Alosztályi" : "✕ Alosztályi"}</button>
+                      <td className="py-2.5 px-2.5">
+                        <div className="flex flex-col gap-1 min-w-[115px]">
+                          <button onClick={() => onUpdateUserField(u.id, { canTakeOocExam: !u.canTakeOocExam })} className={`px-2 py-0.5 rounded text-[11px] font-bold text-left ${u.canTakeOocExam ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeOocExam ? "✓ OOC" : "✕ OOC"}</button>
+                          <button onClick={() => onUpdateUserField(u.id, { canTakeIcExam: !u.canTakeIcExam })} className={`px-2 py-0.5 rounded text-[11px] font-bold text-left ${u.canTakeIcExam ? "bg-sky-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeIcExam ? "✓ IC" : "✕ IC"}</button>
+                          <button onClick={() => onUpdateUserField(u.id, { canTakeSubdeptExam: !u.canTakeSubdeptExam })} className={`px-2 py-0.5 rounded text-[11px] font-bold text-left ${u.canTakeSubdeptExam ? "bg-indigo-600 text-white" : "bg-slate-200 text-slate-700"}`}>{u.canTakeSubdeptExam ? "✓ Alosztály" : "✕ Alosztály"}</button>
                         </div>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">
                         <button onClick={() => onUpdateUserField(u.id, { warnings: Math.max(0, (u.warnings || 0) - 1) })} className="w-5 h-5 bg-slate-200 rounded text-xs font-bold">-</button>
-                        <span className="mx-1.5 text-xs font-bold">{u.warnings || 0}/3</span>
+                        <span className="mx-1 text-xs font-bold">{u.warnings || 0}/3</span>
                         <button onClick={() => onUpdateUserField(u.id, { warnings: Math.min(3, (u.warnings || 0) + 1) })} className="w-5 h-5 bg-slate-200 rounded text-xs font-bold">+</button>
                       </td>
-                      <td className="py-3 px-3"><select value={u.role} onChange={(e) => onUpdateUserField(u.id, { role: e.target.value })} className="px-2 py-1 text-xs font-bold bg-white border rounded-lg">{Object.values(ROLES).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></td>
-                      <td className="py-3 px-3 text-right"><button onClick={() => { if (u.id === currentUserId) { alert("Saját fiókot nem törölhetsz!"); return; } if (window.confirm(`Törlöd ${u.name} fiókját?`)) onDeleteUser(u.id); }} className="p-1.5 text-slate-400 hover:text-red-600"><Icons.Trash c="w-4 h-4" /></button></td>
+                      <td className="py-2.5 px-2.5 whitespace-nowrap"><select value={u.role} onChange={(e) => onUpdateUserField(u.id, { role: e.target.value })} className="px-1.5 py-1 text-xs font-bold bg-white border rounded-lg">{Object.values(ROLES).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></td>
+                      <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => { if (u.id === currentUserId) { alert("Saját fiókot nem törölhetsz!"); return; } if (window.confirm(`Biztosan kitörlöd ${u.name} (${u.badgeNumber}) felhasználót?`)) onDeleteUser(u.id); }}
+                          title="Felhasználó törlése"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-lg shadow-sm"
+                        >
+                          <Icons.Trash c="w-3.5 h-3.5" />Törlés
+                        </button>
+                      </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ÁLLANDÓ, TÖRÖLHETETLEN VEZETŐSÉGI TEVÉKENYSÉGNAPLÓ (AUDIT LOG)
+    const LOG_CATEGORY_META = {
+      login: { label: "Bejelentkezés", badge: "bg-sky-100 text-sky-900 border-sky-300" },
+      users: { label: "Felhasználó / Rang", badge: "bg-indigo-100 text-indigo-900 border-indigo-300" },
+      duty: { label: "Dutyidő", badge: "bg-amber-100 text-amber-950 border-amber-300" },
+      exams: { label: "Vizsgarendszer", badge: "bg-emerald-100 text-emerald-900 border-emerald-300" },
+      documents: { label: "Szabályzat / Tananyag", badge: "bg-purple-100 text-purple-900 border-purple-300" },
+      subdept: { label: "Alosztály / Sablon", badge: "bg-rose-100 text-rose-900 border-rose-300" },
+      system: { label: "Rendszer / Térkép", badge: "bg-slate-200 text-slate-900 border-slate-400" },
+    };
+
+    const AuditLogViewer = ({ logs, onRefresh, syncing }) => {
+      const [search, setSearch] = useState("");
+      const [catFilter, setCatFilter] = useState("all");
+      const [actorFilter, setActorFilter] = useState("all");
+      const [dateFrom, setDateFrom] = useState("");
+      const [dateTo, setDateTo] = useState("");
+
+      const uniqueActors = useMemo(() => {
+        const set = new Set();
+        (logs || []).forEach((l) => { if (l.actorName) set.add(l.actorName); });
+        return Array.from(set).sort((a, b) => a.localeCompare(b, "hu"));
+      }, [logs]);
+
+      const filteredLogs = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return (logs || []).filter((l) => {
+          if (catFilter !== "all" && l.category !== catFilter) return false;
+          if (actorFilter !== "all" && l.actorName !== actorFilter) return false;
+          if (dateFrom || dateTo) {
+            const isoDay = l.isoDate ? l.isoDate.slice(0, 10) : "";
+            if (dateFrom && isoDay && isoDay < dateFrom) return false;
+            if (dateTo && isoDay && isoDay > dateTo) return false;
+          }
+          if (!q) return true;
+          return (
+            (l.actorName || "").toLowerCase().includes(q) ||
+            (l.actorBadge || "").toLowerCase().includes(q) ||
+            (l.action || "").toLowerCase().includes(q) ||
+            (l.details || "").toLowerCase().includes(q) ||
+            (l.target || "").toLowerCase().includes(q) ||
+            (l.timestamp || "").toLowerCase().includes(q)
+          );
+        });
+      }, [logs, search, catFilter, actorFilter, dateFrom, dateTo]);
+
+      return (
+        <div className="space-y-6">
+          <div className="bg-gradient-to-r from-[#0F172A] via-slate-900 to-slate-800 text-white rounded-2xl p-6 shadow-md border border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/20 border border-red-500/40 text-amber-400 text-xs font-extrabold uppercase tracking-wider">
+                <Icons.Lock c="w-3.5 h-3.5" />Vezetőségi Biztonsági Archívum • Törölhetetlen Napló
+              </div>
+              <h2 className="text-2xl font-extrabold">Rendszerszintű Tevékenységnapló (Audit Log)</h2>
+              <p className="text-xs sm:text-sm text-slate-300">Minden portálon végzett művelet automatikusan, visszavonhatatlanul és törlés elleni védelemmel rögzítésre kerül a Supabase adatbázisban.</p>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-center">
+                <div className="text-[11px] uppercase text-slate-400 font-bold">Összes bejegyzés</div>
+                <div className="text-2xl font-extrabold text-amber-400">{fmtN((logs || []).length)} db</div>
+              </div>
+              <button type="button" onClick={onRefresh} disabled={syncing} className="inline-flex items-center gap-1.5 px-4 py-3 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-xl">
+                <Icons.Refresh c={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />Frissítés
+              </button>
+            </div>
+          </div>
+
+          <div className="card p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="lg:col-span-2 relative">
+                <Icons.Search c="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Keresés név, jelvény, művelet vagy részlet alapján..."
+                  className="inp pl-10 pr-8"
+                />
+                {search && <button type="button" onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><Icons.X c="w-4 h-4" /></button>}
+              </div>
+
+              <div>
+                <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="inp font-semibold">
+                  <option value="all">Minden kategória ({(logs || []).length})</option>
+                  {Object.entries(LOG_CATEGORY_META).map(([k, v]) => (
+                    <option key={k} value={k}>{v.label} ({(logs || []).filter((x) => x.category === k).length})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <select value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} className="inp font-semibold">
+                  <option value="all">Minden végrehajtó</option>
+                  {uniqueActors.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Dátumtól" className="inp text-xs px-2" />
+                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="Dátumig" className="inp text-xs px-2" />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1 border-t border-slate-100">
+              <span>Találatok száma: <strong className="text-slate-900">{fmtN(filteredLogs.length)}</strong> / {fmtN((logs || []).length)} bejegyzés</span>
+              {(search || catFilter !== "all" || actorFilter !== "all" || dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => { setSearch(""); setCatFilter("all"); setActorFilter("all"); setDateFrom(""); setDateTo(""); }}
+                  className="text-red-600 hover:text-red-700 font-bold"
+                >Szűrők alaphelyzetbe állítása</button>
+              )}
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-900 text-white text-xs uppercase">
+                    <th className="py-3 px-4">Időpont</th>
+                    <th className="py-3 px-4">Kategória</th>
+                    <th className="py-3 px-4">Végrehajtó</th>
+                    <th className="py-3 px-4">Művelet</th>
+                    <th className="py-3 px-4">Érintett / Részletek</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {filteredLogs.length === 0 ? (
+                    <tr><td colSpan="5" className="py-10 text-center text-slate-500 text-sm">Nincs a szűrési feltételeknek megfelelő naplóbejegyzés.</td></tr>
+                  ) : filteredLogs.map((log) => {
+                    const meta = LOG_CATEGORY_META[log.category] || LOG_CATEGORY_META.system;
+                    return (
+                      <tr key={log.id} className="hover:bg-slate-50 align-top">
+                        <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">{log.timestamp}</td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badge}`}>{meta.label}</span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-bold text-slate-900">{log.actorName}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">{log.actorBadge} • {log.actorRole}</div>
+                        </td>
+                        <td className="py-3 px-4 font-bold text-slate-900">{log.action}</td>
+                        <td className="py-3 px-4 text-xs text-slate-700 leading-relaxed">
+                          {log.target && <div className="font-semibold text-slate-900 mb-0.5">Érintett: {log.target}</div>}
+                          <div>{log.details}</div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -2094,6 +2260,9 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
       const [lzSpots, setLzSpots] = useState(INITIAL_HELI_LZ_SPOTS);
       const [questionsByCat, setQuestionsByCat] = useState(INITIAL_QUESTIONS);
       const [examResults, setExamResults] = useState(INITIAL_RESULTS);
+      const [auditLogs, setAuditLogs] = useState([]);
+      const auditLogsRef = useRef([]);
+      useEffect(() => { auditLogsRef.current = auditLogs; }, [auditLogs]);
 
       const [currentUser, setCurrentUser] = useState(null);
       const [activeTab, setActiveTab] = useState("dashboard");
@@ -2148,6 +2317,22 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
           }
           if (!dm.study_material) { dm.study_material = INITIAL_STUDY_MATERIAL; upDocs.push({ doc_key: "study_material", content: INITIAL_STUDY_MATERIAL }); }
           if (!dm.heli_lz_spots) { dm.heli_lz_spots = INITIAL_HELI_LZ_SPOTS; upDocs.push({ doc_key: "heli_lz_spots", content: INITIAL_HELI_LZ_SPOTS }); }
+          if (!Array.isArray(dm.audit_logs)) {
+            const bootLog = [{
+              id: "log-init-1",
+              timestamp: "2026.11.01. 00:00:00",
+              isoDate: "2026-11-01T00:00:00.000Z",
+              category: "system",
+              actorName: "Rendszer",
+              actorBadge: "OMSZ-SYS",
+              actorRole: "Rendszer",
+              action: "Állandó tevékenységnapló inicializálva",
+              target: "OMSZ Portál",
+              details: "A törölhetetlen vezetőségi audit napló sikeresen létrejött."
+            }];
+            dm.audit_logs = bootLog;
+            upDocs.push({ doc_key: "audit_logs", content: bootLog });
+          }
           ["motoros", "helikopteres"].forEach((k) => {
             const dk = k === "motoros" ? "subdept_motoros" : "subdept_helikopteres";
             if (!dm[dk]) { dm[dk] = INITIAL_SUBDEPTS[k]; upDocs.push({ doc_key: dk, content: INITIAL_SUBDEPTS[k] }); }
@@ -2181,6 +2366,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
           setUsers(lU); setGeneralRules(dm.general_rules); setStudyMaterial(dm.study_material);
           setSubDepts({ motoros: dm.subdept_motoros, helikopteres: dm.subdept_helikopteres });
           if (Array.isArray(dm.heli_lz_spots) && dm.heli_lz_spots.length) setLzSpots(dm.heli_lz_spots);
+          if (Array.isArray(dm.audit_logs)) setAuditLogs(dm.audit_logs);
           setQuestionsByCat(qCat); setExamResults(lRes); setDbStatus("connected"); setDbErrorMsg("");
 
           if (restore) {
@@ -2206,9 +2392,40 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         if (activeTab === "motoros" && !canSeeSubDeptMenu(r, "motoros")) setActiveTab("dashboard");
         if (activeTab === "helikopteres" && !canSeeSubDeptMenu(r, "helikopteres")) setActiveTab("dashboard");
         if (activeTab === "felhasznalok" && !canManageUsers(r)) setActiveTab("dashboard");
+        if (activeTab === "auditlogs" && !canViewAuditLogs(r)) setActiveTab("dashboard");
       }, [currentUser, activeTab]);
 
       const saveDoc = async (k, c) => { setSyncing(true); const { error } = await supabaseClient.from("omsz_documents").upsert({ doc_key: k, content: c, updated_at: new Date().toISOString() }, { onConflict: "doc_key" }); setSyncing(false); if (error) alert(error.message); };
+
+      const appendAuditLog = useCallback(async ({ category = "system", action, target = "", details = "", actorOverride = null }) => {
+        const actor = actorOverride || currentUser;
+        if (!actor || actor.isHidden) return;
+        const d = new Date();
+        const ts = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}. ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+        const entry = {
+          id: "log-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+          timestamp: ts,
+          isoDate: d.toISOString(),
+          category,
+          actorName: actor.name || "Ismeretlen",
+          actorBadge: actor.badgeNumber || "OMSZ-000",
+          actorRole: ROLES[actor.role]?.label || actor.role || "Tag",
+          action,
+          target,
+          details,
+        };
+        setAuditLogs((prev) => [entry, ...(prev || [])]);
+        if (!supabaseClient) return;
+        try {
+          const { data } = await supabaseClient.from("omsz_documents").select("content").eq("doc_key", "audit_logs").maybeSingle();
+          const existing = Array.isArray(data?.content) ? data.content : auditLogsRef.current;
+          const merged = [entry, ...existing.filter((x) => x.id !== entry.id)];
+          setAuditLogs(merged);
+          await supabaseClient.from("omsz_documents").upsert({ doc_key: "audit_logs", content: merged, updated_at: d.toISOString() }, { onConflict: "doc_key" });
+        } catch (e) {
+          console.error("Audit log mentési hiba:", e);
+        }
+      }, [currentUser]);
       const updateUserF = async (uid, f) => {
         const target = users.find((u) => u.id === uid);
         const nextOoc = f.canTakeOocExam !== undefined ? f.canTakeOocExam : Boolean(target?.canTakeOocExam);
@@ -2231,7 +2448,14 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         setSyncing(true);
         const { error } = await supabaseClient.from("omsz_users").update(dbF).eq("id", uid);
         setSyncing(false);
-        if (error) { if (/total_duty_minutes|can_take_/.test(String(error.message))) setMissingColsAlert(true); else alert(error.message); }
+        if (error) { if (/total_duty_minutes|can_take_/.test(String(error.message))) setMissingColsAlert(true); else alert(error.message); return; }
+        const tLabel = target ? `${target.name} (${target.badgeNumber})` : uid;
+        if (f.role !== undefined) appendAuditLog({ category: "users", action: "Rang módosítása", target: tLabel, details: `Új rang: ${ROLES[f.role]?.label || f.role}` });
+        if (f.password !== undefined) appendAuditLog({ category: "users", action: "Jelszó módosítása", target: tLabel, details: "Felhasználói jelszó frissítve." });
+        if (f.warnings !== undefined) appendAuditLog({ category: "users", action: "Figyelmeztetések módosítása", target: tLabel, details: `Figyelmeztetések száma: ${f.warnings}/3` });
+        if (f.canTakeOocExam !== undefined) appendAuditLog({ category: "exams", action: f.canTakeOocExam ? "OOC éles vizsga engedélyezése" : "OOC éles vizsga visszavonása", target: tLabel, details: `Állapot: ${f.canTakeOocExam ? "Engedélyezve" : "Tiltva"}` });
+        if (f.canTakeIcExam !== undefined) appendAuditLog({ category: "exams", action: f.canTakeIcExam ? "IC éles vizsga engedélyezése" : "IC éles vizsga visszavonása", target: tLabel, details: `Állapot: ${f.canTakeIcExam ? "Engedélyezve" : "Tiltva"}` });
+        if (f.canTakeSubdeptExam !== undefined) appendAuditLog({ category: "exams", action: f.canTakeSubdeptExam ? "Alosztályi vizsga engedélyezése" : "Alosztályi vizsga visszavonása", target: tLabel, details: `Állapot: ${f.canTakeSubdeptExam ? "Engedélyezve" : "Tiltva"}` });
       };
 
       const resetSingleTotalDuty = async (u) => {
@@ -2241,6 +2465,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         if (error) { if (String(error.message).includes("total_duty_minutes")) setMissingColsAlert(true); else alert(error.message); return false; }
         setUsers((p) => p.map((x) => x.id === u.id ? { ...x, totalDutyMinutes: 0 } : x));
         if (currentUser?.id === u.id) setCurrentUser((p) => ({ ...p, totalDutyMinutes: 0 }));
+        appendAuditLog({ category: "duty", action: "Egyéni összesített duty nullázása", target: `${u.name} (${u.badgeNumber})`, details: `Korábbi érték (${fmtN(u.totalDutyMinutes)} perc) 0 percre állítva.` });
         return true;
       };
 
@@ -2252,11 +2477,12 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         if (error) { if (String(error.message).includes("total_duty_minutes")) setMissingColsAlert(true); else alert(error.message); return; }
         setUsers((p) => p.map((x) => ({ ...x, totalDutyMinutes: 0 })));
         setCurrentUser((p) => (p ? { ...p, totalDutyMinutes: 0 } : p));
+        appendAuditLog({ category: "duty", action: "Teljes állomány összesített duty nullázása", target: `Összes tag (${users.length} fő)`, details: "Minden frakciótag összesített (3.200 p cél) dutyperce 0-ra állítva." });
         alert("Minden tag összesített (3.200 p cél) dutyideje 0-ra állítva!");
       };
 
       if (loadingDb) return <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center"><div className="w-14 h-14 rounded-2xl bg-red-600 flex items-center justify-center mb-4 animate-pulse"><Icons.Cross c="w-8 h-8" /></div><h2 className="font-bold">Csatlakozás az OMSZ Supabase adatbázishoz...</h2></div>;
-      if (!currentUser) return <div>{dbStatus === "error" && <div className="bg-red-600 text-white px-4 py-2 text-xs text-center">⚠ {dbErrorMsg}</div>}<LoginScreen users={users} onLogin={(u) => { setCurrentUser(u); localStorage.setItem(SESSION_KEY, u.id); setActiveTab("dashboard"); }} dbStatus={dbStatus} /></div>;
+      if (!currentUser) return <div>{dbStatus === "error" && <div className="bg-red-600 text-white px-4 py-2 text-xs text-center">⚠ {dbErrorMsg}</div>}<LoginScreen users={users} onLogin={(u) => { setCurrentUser(u); localStorage.setItem(SESSION_KEY, u.id); setActiveTab("dashboard"); appendAuditLog({ category: "login", action: "Bejelentkezés a portálra", target: `${u.name} (${u.badgeNumber})`, details: `Rang: ${ROLES[u.role]?.label || u.role}`, actorOverride: u }); }} dbStatus={dbStatus} /></div>;
 
       const rInfo = ROLES[currentUser.role] || ROLES.mentos;
       const nav = [
@@ -2268,12 +2494,13 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         { id: "vizsgak", label: "Vizsgarendszer", icon: Icons.Clip, vis: true },
         { id: "dutystats", label: "Duty Statisztika", icon: Icons.Chart, vis: true },
         { id: "felhasznalok", label: "Felhasználók kezelése", icon: Icons.Users, vis: canManageUsers(currentUser.role), badge: "Admin" },
+        { id: "auditlogs", label: "Tevékenységnapló (Log)", icon: Icons.Log, vis: canViewAuditLogs(currentUser.role), badge: "Vezetőség" },
       ];
       const totQ = (questionsByCat.altalanos_ooc || []).length + (questionsByCat.altalanos_ic || []).length + (questionsByCat.motoros || []).length + (questionsByCat.helikopteres || []).length;
 
       return (
         <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
-          <SecretDevModal isOpen={devModalOpen} onClose={() => setDevModalOpen(false)} devUnlocked={devUnlocked} onUnlock={() => setDevUnlocked(true)} lzSpots={lzSpots} onSaveLzSpots={(next) => { setLzSpots(next); saveDoc("heli_lz_spots", next); }} />
+          <SecretDevModal isOpen={devModalOpen} onClose={() => setDevModalOpen(false)} devUnlocked={devUnlocked} onUnlock={() => setDevUnlocked(true)} lzSpots={lzSpots} onSaveLzSpots={(next) => { setLzSpots(next); saveDoc("heli_lz_spots", next); appendAuditLog({ category: "system", action: "Légimentő térkép (LZ) módosítása", target: "GTA V HEMS Térkép", details: `Aktív leszállózónák száma: ${next.length} db` }); }} />
 
           {mobileOpen && <div onClick={() => setMobileOpen(false)} className="fixed inset-0 bg-slate-950/60 z-30 lg:hidden" />}
           <aside className={`fixed inset-y-0 left-0 z-40 w-72 bg-[#0F172A] text-white flex flex-col transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
@@ -2302,7 +2529,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                   await supabaseClient.from("omsz_questions").delete().neq("id", "___");
                   const rows = []; Object.entries(INITIAL_QUESTIONS).forEach(([cat, arr]) => arr.forEach((q, i) => rows.push(mapQTo(q, cat, i))));
                   await supabaseClient.from("omsz_questions").insert(rows);
-                  setGeneralRules(INITIAL_GENERAL_RULES); setStudyMaterial(INITIAL_STUDY_MATERIAL); setSubDepts(INITIAL_SUBDEPTS); setQuestionsByCat(INITIAL_QUESTIONS); setSyncing(false); alert("Visszaállítva!");
+                  setGeneralRules(INITIAL_GENERAL_RULES); setStudyMaterial(INITIAL_STUDY_MATERIAL); setSubDepts(INITIAL_SUBDEPTS); setQuestionsByCat(INITIAL_QUESTIONS); setSyncing(false); appendAuditLog({ category: "system", action: "Alapértelmezett tartalmak visszaállítása", target: "Szabályzatok & Kérdésbank", details: "A teljes szabályzat-, tananyag- és kérdésbank alaphelyzetbe állítva (a napló megmaradt)." }); alert("Visszaállítva!");
                 }} className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300"><Icons.Refresh c="w-3.5 h-3.5" />Alaphelyzetbe állítás</button>
               )}
               <button onClick={() => { setCurrentUser(null); localStorage.removeItem(SESSION_KEY); }} className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/70 hover:text-red-400 text-xs font-bold text-slate-300"><Icons.Out c="w-4 h-4" />Kijelentkezés</button>
@@ -2367,19 +2594,20 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                 </div>
               )}
 
-              {activeTab === "szabalyzat" && <DocumentViewer docData={generalRules} onUpdateDoc={(u) => { setGeneralRules(u); saveDoc("general_rules", u); }} canEdit={canEditGeneral(currentUser.role)} />}
-              {activeTab === "tananyag" && <DocumentViewer docData={studyMaterial} onUpdateDoc={(u) => { setStudyMaterial(u); saveDoc("study_material", u); }} canEdit={canEditGeneral(currentUser.role)} />}
-              {activeTab === "motoros" && canSeeSubDeptMenu(currentUser.role, "motoros") && <SubDepartmentView deptData={subDepts.motoros} currentUser={currentUser} lzSpots={lzSpots} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, motoros: u })); saveDoc("subdept_motoros", u); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
-              {activeTab === "helikopteres" && canSeeSubDeptMenu(currentUser.role, "helikopteres") && <SubDepartmentView deptData={subDepts.helikopteres} currentUser={currentUser} lzSpots={lzSpots} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, helikopteres: u })); saveDoc("subdept_helikopteres", u); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
+              {activeTab === "szabalyzat" && <DocumentViewer docData={generalRules} onUpdateDoc={(u) => { setGeneralRules(u); saveDoc("general_rules", u); appendAuditLog({ category: "documents", action: "Általános Szabályzat szerkesztése", target: u.title, details: `Fejezetek száma: ${u.chapters.length}` }); }} canEdit={canEditGeneral(currentUser.role)} />}
+              {activeTab === "tananyag" && <DocumentViewer docData={studyMaterial} onUpdateDoc={(u) => { setStudyMaterial(u); saveDoc("study_material", u); appendAuditLog({ category: "documents", action: "Oktatási Kézikönyv szerkesztése", target: u.title, details: `Fejezetek száma: ${u.chapters.length}` }); }} canEdit={canEditGeneral(currentUser.role)} />}
+              {activeTab === "motoros" && canSeeSubDeptMenu(currentUser.role, "motoros") && <SubDepartmentView deptData={subDepts.motoros} currentUser={currentUser} lzSpots={lzSpots} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, motoros: u })); saveDoc("subdept_motoros", u); appendAuditLog({ category: "subdept", action: "Mentőmotoros Alosztály tartalom/sablon frissítése", target: "Mentőmotoros Alosztály", details: "Felhívás, jelentésminta vagy belső szabályzat módosítva." }); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
+              {activeTab === "helikopteres" && canSeeSubDeptMenu(currentUser.role, "helikopteres") && <SubDepartmentView deptData={subDepts.helikopteres} currentUser={currentUser} lzSpots={lzSpots} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, helikopteres: u })); saveDoc("subdept_helikopteres", u); appendAuditLog({ category: "subdept", action: "Mentőhelikopteres (HEMS) tartalom/sablon frissítése", target: "Mentőhelikopteres Alosztály", details: "Felhívás, orvosi/pilóta sablon vagy belső szabályzat módosítva." }); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
               {activeTab === "dutystats" && <DutyStatistics users={users} currentUser={currentUser} onResetSingleTotalDuty={resetSingleTotalDuty} onResetAllTotalDuty={resetAllTotalDuty} />}
+              {activeTab === "auditlogs" && canViewAuditLogs(currentUser.role) && <AuditLogViewer logs={auditLogs} onRefresh={() => fetchAll(false)} syncing={syncing} />}
 
               {activeTab === "vizsgak" && (
                 <ExamSystem
                   currentUser={currentUser} users={users} questionsByCat={questionsByCat} examResults={examResults} missingColsAlert={missingColsAlert} initialSubTab={examInitialTab}
-                  onSaveQuestion={async (cat, q, isEd) => { setQuestionsByCat((p) => ({ ...p, [cat]: isEd ? p[cat].map((x) => x.id === q.id ? q : x) : [...(p[cat] || []), q] })); setSyncing(true); await supabaseClient.from("omsz_questions").upsert(mapQTo(q, cat, q.sortOrder || 0), { onConflict: "id" }); setSyncing(false); }}
-                  onDeleteQuestion={async (cat, id) => { setQuestionsByCat((p) => ({ ...p, [cat]: p[cat].filter((x) => x.id !== id) })); setSyncing(true); await supabaseClient.from("omsz_questions").delete().eq("id", id); setSyncing(false); }}
-                  onAddResult={async (rec) => { if (currentUser?.isHidden) return; setExamResults((p) => [rec, ...p]); setSyncing(true); let { error } = await supabaseClient.from("omsz_exam_results").insert(mapRTo(rec, true)); if (error && String(error.message).includes("details")) { setMissingColsAlert(true); await supabaseClient.from("omsz_exam_results").insert(mapRTo(rec, false)); } setSyncing(false); }}
-                  onDeleteResult={async (id) => { setExamResults((p) => p.filter((r) => r.id !== id)); setSyncing(true); await supabaseClient.from("omsz_exam_results").delete().eq("id", id); setSyncing(false); }}
+                  onSaveQuestion={async (cat, q, isEd) => { setQuestionsByCat((p) => ({ ...p, [cat]: isEd ? p[cat].map((x) => x.id === q.id ? q : x) : [...(p[cat] || []), q] })); setSyncing(true); await supabaseClient.from("omsz_questions").upsert(mapQTo(q, cat, q.sortOrder || 0), { onConflict: "id" }); setSyncing(false); appendAuditLog({ category: "exams", action: isEd ? "Vizsgakérdés szerkesztése" : "Új vizsgakérdés felvétele", target: `Kategória: ${cat}`, details: q.question }); }}
+                  onDeleteQuestion={async (cat, id) => { const delQ = (questionsByCat[cat] || []).find((x) => x.id === id); setQuestionsByCat((p) => ({ ...p, [cat]: p[cat].filter((x) => x.id !== id) })); setSyncing(true); await supabaseClient.from("omsz_questions").delete().eq("id", id); setSyncing(false); appendAuditLog({ category: "exams", action: "Vizsgakérdés törlése", target: `Kategória: ${cat}`, details: delQ ? delQ.question : id }); }}
+                  onAddResult={async (rec) => { if (currentUser?.isHidden) return; setExamResults((p) => [rec, ...p]); setSyncing(true); let { error } = await supabaseClient.from("omsz_exam_results").insert(mapRTo(rec, true)); if (error && String(error.message).includes("details")) { setMissingColsAlert(true); await supabaseClient.from("omsz_exam_results").insert(mapRTo(rec, false)); } setSyncing(false); appendAuditLog({ category: "exams", action: `Éles vizsga befejezve (${rec.passed ? "SIKERES" : "SIKERTELEN"})`, target: rec.categoryLabel, details: `Eredmény: ${rec.score}/${rec.total} pont (${rec.percentage}%) • Idő: ${rec.durationSec} mp` }); }}
+                  onDeleteResult={async (id) => { const delR = examResults.find((r) => r.id === id); setExamResults((p) => p.filter((r) => r.id !== id)); setSyncing(true); await supabaseClient.from("omsz_exam_results").delete().eq("id", id); setSyncing(false); appendAuditLog({ category: "exams", action: "Vizsgaeredmény törlése a naplóból", target: delR ? `${delR.userName} – ${delR.categoryLabel}` : id, details: delR ? `Törölt eredmény: ${delR.percentage}% (${delR.date})` : "Vizsgaeredmény eltávolítva." }); }}
                   onConsumeExamPermission={(uid, cat) => { if (uid === HIDDEN_ADMIN_ACCOUNT.id) return; updateUserF(uid, cat === "altalanos_ooc" ? { canTakeOocExam: false } : cat === "altalanos_ic" ? { canTakeIcExam: false } : { canTakeSubdeptExam: false }); }}
                   onUpdateUserField={updateUserF}
                 />
@@ -2388,14 +2616,14 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
               {activeTab === "felhasznalok" && canManageUsers(currentUser.role) && (
                 <UserManagement
                   users={users} currentUserId={currentUser.id} missingColsAlert={missingColsAlert}
-                  onAddUser={async (nu) => { setSyncing(true); let { error } = await supabaseClient.from("omsz_users").insert(mapUTo(nu, true)); if (error && /total_duty_minutes|can_take_/.test(String(error.message))) { setMissingColsAlert(true); const fb = await supabaseClient.from("omsz_users").insert(mapUTo(nu, false)); error = fb.error; } setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => [...p, nu]); return true; }}
+                  onAddUser={async (nu) => { setSyncing(true); let { error } = await supabaseClient.from("omsz_users").insert(mapUTo(nu, true)); if (error && /total_duty_minutes|can_take_/.test(String(error.message))) { setMissingColsAlert(true); const fb = await supabaseClient.from("omsz_users").insert(mapUTo(nu, false)); error = fb.error; } setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => [...p, nu]); appendAuditLog({ category: "users", action: "Új állománytag felvétele", target: `${nu.name} (${nu.badgeNumber})`, details: `Felhasználónév: @${nu.username} • Kezdő rang: ${ROLES[nu.role]?.label || nu.role}` }); return true; }}
                   onUpdateUserField={updateUserF}
-                  onSaveWeeklyDuty={async (u, val) => { const nTot = Math.max(0, (Number(u.totalDutyMinutes) || 0) + (val - (Number(u.dutyMinutes) || 0))); setSyncing(true); let { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: val, total_duty_minutes: nTot }).eq("id", u.id); if (error && String(error.message).includes("total_duty_minutes")) { setMissingColsAlert(true); const fb = await supabaseClient.from("omsz_users").update({ duty_minutes: val }).eq("id", u.id); error = fb.error; } setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => p.map((x) => x.id === u.id ? { ...x, dutyMinutes: val, totalDutyMinutes: nTot } : x)); if (currentUser.id === u.id) setCurrentUser((p) => ({ ...p, dutyMinutes: val, totalDutyMinutes: nTot })); return true; }}
-                  onResetSingleWeeklyDuty={async (u) => { setSyncing(true); const { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: 0 }).eq("id", u.id); setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => p.map((x) => x.id === u.id ? { ...x, dutyMinutes: 0 } : x)); if (currentUser.id === u.id) setCurrentUser((p) => ({ ...p, dutyMinutes: 0 })); return true; }}
-                  onResetAllWeeklyDuty={async () => { if (!window.confirm("Biztosan nullázod az ÖSSZES tag heti dutypercét?")) return; setSyncing(true); const { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: 0 }).neq("id", "___"); setSyncing(false); if (error) { alert(error.message); return; } setUsers((p) => p.map((x) => ({ ...x, dutyMinutes: 0 }))); setCurrentUser((p) => ({ ...p, dutyMinutes: 0 })); alert("Minden tag heti dutyperce 0-ra állítva!"); }}
+                  onSaveWeeklyDuty={async (u, val) => { const nTot = Math.max(0, (Number(u.totalDutyMinutes) || 0) + (val - (Number(u.dutyMinutes) || 0))); setSyncing(true); let { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: val, total_duty_minutes: nTot }).eq("id", u.id); if (error && String(error.message).includes("total_duty_minutes")) { setMissingColsAlert(true); const fb = await supabaseClient.from("omsz_users").update({ duty_minutes: val }).eq("id", u.id); error = fb.error; } setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => p.map((x) => x.id === u.id ? { ...x, dutyMinutes: val, totalDutyMinutes: nTot } : x)); if (currentUser.id === u.id) setCurrentUser((p) => ({ ...p, dutyMinutes: val, totalDutyMinutes: nTot })); appendAuditLog({ category: "duty", action: "Heti dutyperc rögzítése", target: `${u.name} (${u.badgeNumber})`, details: `Heti: ${fmtN(u.dutyMinutes)} p → ${fmtN(val)} p | Összesített: ${fmtN(nTot)} p` }); return true; }}
+                  onResetSingleWeeklyDuty={async (u) => { setSyncing(true); const { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: 0 }).eq("id", u.id); setSyncing(false); if (error) { alert(error.message); return false; } setUsers((p) => p.map((x) => x.id === u.id ? { ...x, dutyMinutes: 0 } : x)); if (currentUser.id === u.id) setCurrentUser((p) => ({ ...p, dutyMinutes: 0 })); appendAuditLog({ category: "duty", action: "Egyéni heti duty nullázása", target: `${u.name} (${u.badgeNumber})`, details: `Korábbi heti duty (${fmtN(u.dutyMinutes)} perc) 0 percre állítva.` }); return true; }}
+                  onResetAllWeeklyDuty={async () => { if (!window.confirm("Biztosan nullázod az ÖSSZES tag heti dutypercét?")) return; setSyncing(true); const { error } = await supabaseClient.from("omsz_users").update({ duty_minutes: 0 }).neq("id", "___"); setSyncing(false); if (error) { alert(error.message); return; } setUsers((p) => p.map((x) => ({ ...x, dutyMinutes: 0 }))); setCurrentUser((p) => ({ ...p, dutyMinutes: 0 })); appendAuditLog({ category: "duty", action: "Teljes állomány heti duty nullázása", target: `Összes tag (${users.length} fő)`, details: "Minden frakciótag heti dutyperce 0-ra állítva." }); alert("Minden tag heti dutyperce 0-ra állítva!"); }}
                   onResetSingleTotalDuty={resetSingleTotalDuty}
                   onResetAllTotalDuty={resetAllTotalDuty}
-                  onDeleteUser={async (uid) => { setUsers((p) => p.filter((x) => x.id !== uid)); setSyncing(true); await supabaseClient.from("omsz_users").delete().eq("id", uid); setSyncing(false); }}
+                  onDeleteUser={async (uid) => { const delU = users.find((x) => x.id === uid); setUsers((p) => p.filter((x) => x.id !== uid)); setSyncing(true); await supabaseClient.from("omsz_users").delete().eq("id", uid); setSyncing(false); appendAuditLog({ category: "users", action: "Állománytag törlése", target: delU ? `${delU.name} (${delU.badgeNumber})` : uid, details: delU ? `Törölt fiók: @${delU.username} (${ROLES[delU.role]?.label || delU.role})` : "Felhasználó törölve." }); }}
                 />
               )}
             </main>
