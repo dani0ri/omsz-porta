@@ -583,6 +583,8 @@
       const [isContractedParty, setIsContractedParty] = useState(false);
       const [billingAmount, setBillingAmount] = useState("");
       const [reportSubmitted, setReportSubmitted] = useState(false);
+      const [repSearch, setRepSearch] = useState("");
+      const [repPartyFilter, setRepPartyFilter] = useState("all");
 
       // Mentőorvosi (HEMS Doctor) sablon és szakszerű orvosi adatok
       const [docTemplatePreset, setDocTemplatePreset] = useState("trauma");
@@ -807,6 +809,20 @@ Aláírás (HEMS Doctor): ${doctor}
                 <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200"><span className="font-extrabold text-emerald-800 block">A – Felszállás:</span><span className="text-slate-700 font-semibold">{spotA.name}</span></div>
                 <div className="p-2.5 rounded-lg bg-red-50 border border-red-200"><span className="font-extrabold text-red-800 block">B – Leszállózóna:</span><span className="text-slate-700 font-semibold">{spotB.name}</span></div>
               </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="text-[11px] font-extrabold uppercase text-slate-600">Gyors leszállópont (LZ) kiválasztás ({mode === "A" ? "A pontra" : "B pontra"}):</div>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  {spots.slice(0, 8).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => { if (mode === "A") setPtA({ x: s.x, y: s.y }); else setPtB({ x: s.x, y: s.y }); }}
+                      className="px-2 py-1 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-[11px] font-semibold text-slate-800 truncate max-w-[175px]"
+                      title={s.name}
+                    >{s.name.split("–")[0].split("(")[0].trim()}</button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="xl:col-span-7 space-y-4">
@@ -883,7 +899,17 @@ Aláírás (HEMS Doctor): ${doctor}
 
                   {pilotReports && pilotReports.length > 0 && (
                     <div className="pt-2 space-y-2">
-                      <div className="text-xs font-extrabold uppercase text-slate-700">Beküldött pilóta jelentések ({pilotReports.length} db)</div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-extrabold uppercase text-slate-700">Beküldött pilóta jelentések ({pilotReports.length} db)</div>
+                        <div className="flex items-center gap-2">
+                          <input type="text" value={repSearch} onChange={(e) => setRepSearch(e.target.value)} placeholder="Keresés pilóta / lajstrom / hely..." className="inp bg-white text-xs py-1 px-2.5 w-44" />
+                          <select value={repPartyFilter} onChange={(e) => setRepPartyFilter(e.target.value)} className="inp bg-white text-xs py-1 px-2 w-36 font-semibold">
+                            <option value="all">Minden tétel</option>
+                            <option value="contracted">Szerződött fél</option>
+                            <option value="paid">Számlázott ($)</option>
+                          </select>
+                        </div>
+                      </div>
                       <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-60 overflow-y-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead className="bg-slate-900 text-white sticky top-0">
@@ -898,7 +924,13 @@ Aláírás (HEMS Doctor): ${doctor}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200 bg-white">
-                            {pilotReports.map((r) => (
+                            {pilotReports.filter((r) => {
+                              if (repPartyFilter === "contracted" && !r.isContractedParty) return false;
+                              if (repPartyFilter === "paid" && r.isContractedParty) return false;
+                              const rq = repSearch.trim().toLowerCase();
+                              if (!rq) return true;
+                              return (r.pilotName || "").toLowerCase().includes(rq) || (r.callsign || "").toLowerCase().includes(rq) || (r.location || "").toLowerCase().includes(rq);
+                            }).map((r) => (
                               <tr key={r.id} className="hover:bg-slate-50">
                                 <td className="py-2 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{r.date}</td>
                                 <td className="py-2 px-3 font-bold">{r.pilotName}</td>
@@ -1041,6 +1073,158 @@ Aláírás (HEMS Doctor): ${doctor}
       );
     };
 
+    
+    // 1. RP-SEGÉDEK, GYORS RÁDIÓMÁSOLÓ ÉS VITÁLIS ÉRTÉK ELLENŐRZŐ
+    const RpQuickHelperCard = ({ currentUser }) => {
+      const [rpName, setRpName] = useState(currentUser?.name || "");
+      const [rpRank, setRpRank] = useState(ROLES[currentUser?.role]?.label || "Mentős");
+      const [rpUnit, setRpUnit] = useState(currentUser?.badgeNumber || "OMSZ-104");
+      const [copiedKey, setCopiedKey] = useState("");
+
+      // Vitális paraméter gyorsellenőrző
+      const [vResp, setVResp] = useState("");
+      const [vSpo2, setVSpo2] = useState("");
+      const [vSys, setVSys] = useState("");
+      const [vDia, setVDia] = useState("");
+      const [vPulse, setVPulse] = useState("");
+
+      const copyLine = (key, text) => {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(() => { setCopiedKey(key); setTimeout(() => setCopiedKey(""), 1800); });
+        } else {
+          const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+          setCopiedKey(key); setTimeout(() => setCopiedKey(""), 1800);
+        }
+      };
+
+      const n = rpName.trim() || "Név";
+      const r = rpRank.trim() || "Mentős";
+      const u = rpUnit.trim() || "OMSZ-000";
+
+      const radioLines = [
+        { k: "duty-on", title: "Szolgálat felvétele", txt: `${n}, ${r}, felveszi a szolgálatot. (${u})` },
+        { k: "duty-off", title: "Szolgálat leadása", txt: `${n}, ${r}, leadja a szolgálatot. (${u})` },
+        { k: "call-ok", title: "Hívás elfogadása", txt: `${u} (${n}) rádión jelzi: a beérkező hívást elfogadtuk, megkezdjük a kivonulást.` },
+        { k: "leave", title: "Eltáv kérése", txt: `${n} ${r} engedélyt kérek a napi eltávra (max. 30 perc).` },
+        { k: "emergency", title: "Sürgősségi állapotjelzés", txt: `${u} (${n}, ${r}) sürgősségi riasztásra reagál, állapotunk stabil, úton.` },
+        { k: "sbar", title: "Kórházi SBAR átadás", txt: `SBAR átadás (${u}): Beteg stabilizált állapotban, vitális értékek és ellátás dokumentálva, átadva a kórházi osztálynak.` },
+      ];
+
+      const rpCommands = [
+        { k: "rp-wound", title: "Sebellátás (/me + /do)", txt: `/me szabaddá teszi a sérült területet, Betadine/Octanisept fertőtlenítős mull lappal megtisztítja a sebet, majd mull lappal lefedi és rögzíti. | /do A seb tiszta, fertőtlenített és szakszerűen fedve.` },
+        { k: "rp-bleed", title: "Nyomókötés (/me + /do)", txt: `/me direkt nyomást alkalmaz a vérző sebre, mullpólya hengert („bucit”) helyez rá, majd körkörös pólyamenetekkel szorosan rögzíti. | /do A vérzés csillapodott, a nyomókötés stabilan rögzítve.` },
+        { k: "rp-iv", title: "Vénabiztosítás & infúzió", txt: `/me megkeresi a megfelelő vénát, strangulál, fertőtleníti a szúrás helyét, behelyezi a branült, felengedi a leszorítást, bemosással ellenőrzi és rögzíti. | /do A vénabiztosítás sikeres, az infúzió akadálytalanul csepeg.` },
+        { k: "rp-fracture", title: "Törés sínrögzítése", txt: `/me elvégzi a KÉM vizsgálatot, óvatosan felhelyezi a megfelelő sínt a sérült végtagra, rögzíti, majd hordágyra helyezi a beteget. | /do A KÉM vizsgálat rendben, a végtag stabilan sínben rögzítve.` },
+        { k: "rp-vitals", title: "Vitális értékek mérése", txt: `/me felhelyezi a vérnyomásmérő mandzsettát és a pulzoximétert, ellenőrzi a pulzust, légzésszámot és SpO₂ értéket. | /do A mért vitális paraméterek leolvashatók a műszerekről.` },
+      ];
+
+      const checkVital = (valStr, minVal, maxVal, unit) => {
+        if (valStr === "" || valStr === null || valStr === undefined) return { state: "idle", msg: "Adj meg értéket" };
+        const num = Number(valStr);
+        if (isNaN(num)) return { state: "idle", msg: "Érvénytelen szám" };
+        if (num >= minVal && num <= maxVal) return { state: "ok", msg: `Tolerálható (${num} ${unit})` };
+        return { state: "warn", msg: `Eltérés! (${num} ${unit} | Határ: ${minVal}–${maxVal})` };
+      };
+
+      const respRes = checkVital(vResp, 9, 29, "/perc");
+      const spo2Res = vSpo2 === "" ? { state: "idle", msg: "Adj meg értéket" } : (Number(vSpo2) > 95 ? { state: "ok", msg: `Rendben (${vSpo2}% > 95%)` } : { state: "warn", msg: `Alacsony! (${vSpo2}% | 95% felett jó)` });
+      const sysRes = checkVital(vSys, 90, 180, "Hgmm");
+      const diaRes = checkVital(vDia, 60, 120, "Hgmm");
+      const pulseRes = checkVital(vPulse, 40, 130, "/perc");
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="p-1.5 rounded-lg bg-red-600 text-white"><Icons.Heart c="w-4 h-4" /></span>
+              <div>
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">RP-Segédek, Gyors Rádiómásoló & Vitális Ellenőrző</h3>
+                <p className="text-[11px] text-slate-300">Egy kattintásos másolás szolgálat közben és felnőtt vitális értékek azonnali ellenőrzése</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
+              <input type="text" value={rpName} onChange={(e) => setRpName(e.target.value)} placeholder="IC Név" className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white" />
+              <input type="text" value={rpRank} onChange={(e) => setRpRank(e.target.value)} placeholder="Rang" className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white" />
+              <input type="text" value={rpUnit} onChange={(e) => setRpUnit(e.target.value)} placeholder="Egység / Jelvény" className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white font-mono" />
+            </div>
+          </div>
+
+          <div className="p-5 space-y-5">
+            <div className="space-y-2">
+              <div className="text-xs font-extrabold uppercase text-slate-700">Gyors rádióforgalmazás & SBAR másoló</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {radioLines.map((item) => {
+                  const isC = copiedKey === item.k;
+                  return (
+                    <div key={item.k} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900 mb-1">{item.title}</div>
+                        <div className="text-[11px] text-slate-600 font-mono leading-snug">{item.txt}</div>
+                      </div>
+                      <button type="button" onClick={() => copyLine(item.k, item.txt)} className={`self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${isC ? "bg-emerald-600 text-white" : "bg-slate-900 hover:bg-red-600 text-white"}`}>
+                        {isC ? <Icons.Check c="w-3 h-3" /> : <Icons.Copy c="w-3 h-3" />}{isC ? "Másolva!" : "Másolás"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="text-xs font-extrabold uppercase text-slate-700">Gyors /me és /do RP-parancsok ellátásonként</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {rpCommands.map((item) => {
+                  const isC = copiedKey === item.k;
+                  return (
+                    <div key={item.k} className="p-3 rounded-xl bg-amber-50/40 border border-amber-200/80 flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900 mb-1">{item.title}</div>
+                        <div className="text-[11px] text-slate-700 font-mono leading-snug">{item.txt}</div>
+                      </div>
+                      <button type="button" onClick={() => copyLine(item.k, item.txt)} className={`self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${isC ? "bg-emerald-600 text-white" : "bg-amber-500 hover:bg-amber-400 text-slate-950"}`}>
+                        {isC ? <Icons.Check c="w-3 h-3" /> : <Icons.Copy c="w-3 h-3" />}{isC ? "RP másolva!" : "RP másolása"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="text-xs font-extrabold uppercase text-slate-700">Vitális paraméter gyorsellenőrző (felnőtt tolerálható határok)</div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Légzés (/p)</label>
+                  <input type="number" value={vResp} onChange={(e) => setVResp(e.target.value)} placeholder="9–29" className="inp bg-white text-xs py-1 px-2" />
+                  <div className={`text-[10px] font-bold mt-1 ${respRes.state === "ok" ? "text-emerald-700" : respRes.state === "warn" ? "text-red-600" : "text-slate-400"}`}>{respRes.msg}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">SpO₂ (%)</label>
+                  <input type="number" value={vSpo2} onChange={(e) => setVSpo2(e.target.value)} placeholder=">95" className="inp bg-white text-xs py-1 px-2" />
+                  <div className={`text-[10px] font-bold mt-1 ${spo2Res.state === "ok" ? "text-emerald-700" : spo2Res.state === "warn" ? "text-red-600" : "text-slate-400"}`}>{spo2Res.msg}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Szisztolé</label>
+                  <input type="number" value={vSys} onChange={(e) => setVSys(e.target.value)} placeholder="90–180" className="inp bg-white text-xs py-1 px-2" />
+                  <div className={`text-[10px] font-bold mt-1 ${sysRes.state === "ok" ? "text-emerald-700" : sysRes.state === "warn" ? "text-red-600" : "text-slate-400"}`}>{sysRes.msg}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Diasztolé</label>
+                  <input type="number" value={vDia} onChange={(e) => setVDia(e.target.value)} placeholder="60–120" className="inp bg-white text-xs py-1 px-2" />
+                  <div className={`text-[10px] font-bold mt-1 ${diaRes.state === "ok" ? "text-emerald-700" : diaRes.state === "warn" ? "text-red-600" : "text-slate-400"}`}>{diaRes.msg}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 col-span-2 sm:col-span-1">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Pulzus (/p)</label>
+                  <input type="number" value={vPulse} onChange={(e) => setVPulse(e.target.value)} placeholder="40–130" className="inp bg-white text-xs py-1 px-2" />
+                  <div className={`text-[10px] font-bold mt-1 ${pulseRes.state === "ok" ? "text-emerald-700" : pulseRes.state === "warn" ? "text-red-600" : "text-slate-400"}`}>{pulseRes.msg}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     const DocumentViewer = ({ docData, onUpdateDoc, canEdit }) => {
       const [search, setSearch] = useState("");
       const [medSearch, setMedSearch] = useState("");
@@ -1109,6 +1293,8 @@ Aláírás (HEMS Doctor): ${doctor}
               </div>
             </div>
           </div>
+
+          <RpQuickHelperCard currentUser={{ name: "", role: "mentos", badgeNumber: "OMSZ-104" }} />
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             <aside className="xl:col-span-4 xl:sticky xl:top-20 card p-4">
@@ -1583,14 +1769,23 @@ Kórházi átadás (SBAR): [Stabilizált állapotban SBAR szerint átadva]`;
       const [pScore, setPScore] = useState(0);
       const [pDone, setPDone] = useState(false);
       const [pTimeLeft, setPTimeLeft] = useState(QUESTION_SEC_LIMIT);
+      const [pTopicFilter, setPTopicFilter] = useState("");
+      const [pWrongPool, setPWrongPool] = useState([]);
+      const [pSessionWrong, setPSessionWrong] = useState([]);
 
       const pool = questionsByCat[selCat] || [];
       const catMeta = availCats.find((c) => c.id === selCat) || availCats[0];
       const drawLimit = catMeta ? catMeta.drawCount : 15;
 
-      const startPractice = () => {
-        if (!pool.length) return;
-        setPQs(buildRandomExam(pool, drawLimit));
+      const startPractice = (onlyWrong = false) => {
+        const tf = pTopicFilter.trim().toLowerCase();
+        const basePool = onlyWrong && pWrongPool.length
+          ? pWrongPool
+          : (tf ? pool.filter((q) => (q.question || "").toLowerCase().includes(tf) || (q.explanation || "").toLowerCase().includes(tf) || (q.options || []).some((o) => o.toLowerCase().includes(tf))) : pool);
+        const source = basePool.length ? basePool : pool;
+        if (!source.length) return;
+        setPQs(buildRandomExam(source, drawLimit));
+        setPSessionWrong([]);
         setPActive(true); setPIdx(0); setPOpt(null); setPScore(0); setPDone(false); setPTimeLeft(QUESTION_SEC_LIMIT);
       };
 
@@ -1723,18 +1918,32 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                 <div className="max-w-2xl mx-auto text-center space-y-5 py-4">
                   <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto"><Icons.Book c="w-7 h-7" /></div>
                   <div><h3 className="text-xl font-bold">Gyakorló vizsga indítása</h3><p className="text-sm text-slate-600 mt-1">Válassz az <strong>OOC (Szabályzat)</strong>, az <strong>IC (Tananyag)</strong> vagy az alosztályi kérdéssorok közül. Minden kérdésre <strong>30 másodperc</strong> van, az eredmény nem kerül naplózásra.</p></div>
-                  <div className="text-left bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <label className="block text-xs font-bold uppercase text-slate-500 mb-2">Válassz vizsgakategóriát</label>
-                    <select value={selCat} onChange={(e) => setSelCat(e.target.value)} className="inp font-semibold">{availCats.map((c) => <option key={c.id} value={c.id}>{c.label} ({(questionsByCat[c.id] || []).length} kérdésből {Math.min(c.drawCount, (questionsByCat[c.id] || []).length)} db)</option>)}</select>
+                  <div className="text-left bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Válassz vizsgakategóriát</label>
+                      <select value={selCat} onChange={(e) => setSelCat(e.target.value)} className="inp font-semibold">{availCats.map((c) => <option key={c.id} value={c.id}>{c.label} ({(questionsByCat[c.id] || []).length} kérdésből {Math.min(c.drawCount, (questionsByCat[c.id] || []).length)} db)</option>)}</select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Témakör / kulcsszó szűrése (opcionális)</label>
+                      <input type="text" value={pTopicFilter} onChange={(e) => setPTopicFilter(e.target.value)} placeholder="pl. rádió, vérzés, duty, HEMS, törés..." className="inp bg-white text-xs" />
+                    </div>
                   </div>
-                  <button onClick={startPractice} disabled={!pool.length} className="px-6 py-3 bg-slate-900 text-white font-bold rounded-xl">Gyakorlás indítása ({Math.min(drawLimit, pool.length)} kérdés • 30 mp / kérdés)</button>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button onClick={() => startPractice(false)} disabled={!pool.length} className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl">Gyakorlás indítása ({Math.min(drawLimit, pool.length)} kérdés • 30 mp / kérdés)</button>
+                    {pWrongPool.length > 0 && (
+                      <button onClick={() => startPractice(true)} className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl">Csak a hibásak ({pWrongPool.length} db)</button>
+                    )}
+                  </div>
                 </div>
               ) : pDone ? (
                 <div className="max-w-xl mx-auto text-center space-y-5 py-6">
                   <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto"><Icons.Award c="w-8 h-8" /></div>
                   <h3 className="text-2xl font-extrabold">Gyakorlás befejezve!</h3>
                   <div className="p-5 bg-slate-50 rounded-xl border border-slate-200"><div className="text-3xl font-extrabold">{pScore} / {pQs.length} ({Math.round((pScore / pQs.length) * 100)}%)</div><p className="text-xs text-slate-500 mt-1">Gyakorló mód – nem került naplózásra.</p></div>
-                  <div className="flex justify-center gap-3"><button onClick={startPractice} className="px-5 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-lg">Új véletlen teszt</button><button onClick={() => setPActive(false)} className="px-5 py-2.5 bg-slate-200 text-sm font-semibold rounded-lg">Vissza</button></div>
+                  <div className="flex justify-center gap-3"><button onClick={() => { setPWrongPool(pSessionWrong); startPractice(false); }} className="px-5 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-lg">Új véletlen teszt</button>
+                  {pSessionWrong.length > 0 && (
+                    <button onClick={() => { const wp = [...pSessionWrong]; setPWrongPool(wp); setPQs(buildRandomExam(wp, wp.length)); setPSessionWrong([]); setPIdx(0); setPOpt(null); setPScore(0); setPDone(false); setPTimeLeft(QUESTION_SEC_LIMIT); }} className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-lg">Csak a hibásak gyakorlása ({pSessionWrong.length})</button>
+                  )}<button onClick={() => setPActive(false)} className="px-5 py-2.5 bg-slate-200 text-sm font-semibold rounded-lg">Vissza</button></div>
                 </div>
               ) : (
                 <div className="max-w-3xl mx-auto space-y-5">
@@ -1750,7 +1959,11 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                       let st = "bg-white border-slate-200 hover:border-slate-400";
                       if (ans) st = ok ? "bg-emerald-50 border-emerald-500 text-emerald-900" : sel ? "bg-red-50 border-red-500 text-red-900" : "bg-slate-50 border-slate-200 text-slate-400";
                       return (
-                        <button key={idx} disabled={ans} onClick={() => { setPOpt(idx); if (idx === pQs[pIdx].correctIndex) setPScore((s) => s + 1); }} className={`w-full text-left p-4 rounded-xl border-2 text-sm font-medium flex items-center justify-between gap-3 ${st}`}>
+                        <button key={idx} disabled={ans} onClick={() => {
+                        setPOpt(idx);
+                        if (idx === pQs[pIdx].correctIndex) setPScore((s) => s + 1);
+                        else setPSessionWrong((w) => [...w.filter((x) => x.id !== pQs[pIdx].id), pQs[pIdx]]);
+                      }} className={`w-full text-left p-4 rounded-xl border-2 text-sm font-medium flex items-center justify-between gap-3 ${st}`}>
                           <div className="flex items-center gap-3"><span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">{String.fromCharCode(65 + idx)}</span><span>{opt}</span></div>
                           {ans && ok && <Icons.Check c="w-5 h-5 text-emerald-600 shrink-0" />}{ans && sel && !ok && <Icons.X c="w-5 h-5 text-red-600 shrink-0" />}
                         </button>
@@ -2691,8 +2904,19 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="card p-5"><div className="text-xs font-bold uppercase text-slate-400">Frakciószabályzat</div><div className="text-2xl font-extrabold mt-1">{generalRules.chapters.length} fejezet</div></div>
                     <div className="card p-5"><div className="text-xs font-bold uppercase text-slate-400">Oktatási Kézikönyv</div><div className="text-2xl font-extrabold mt-1">{studyMaterial.chapters.length} fejezet</div></div>
-                    <div className="card p-5"><div className="text-xs font-bold uppercase text-slate-400">Saját heti duty</div><div className={`text-2xl font-extrabold mt-1 ${(currentUser.dutyMinutes || 0) >= WEEKLY_DUTY_MIN ? "text-emerald-600" : "text-amber-600"}`}>{fmtN(currentUser.dutyMinutes || 0)} perc</div><div className="text-xs text-slate-500">Minimum: {WEEKLY_DUTY_MIN} perc</div></div>
-                    <div className="card p-5"><div className="text-xs font-bold uppercase text-slate-400">Kérdésbank (OOC & IC)</div><div className="text-2xl font-extrabold text-emerald-600 mt-1">{totQ} kérdés</div></div>
+                    <div className="card p-5">
+                      <div className="text-xs font-bold uppercase text-slate-400">Saját heti duty</div>
+                      <div className={`text-2xl font-extrabold mt-1 ${(currentUser.dutyMinutes || 0) >= WEEKLY_DUTY_MIN ? "text-emerald-600" : "text-amber-600"}`}>{fmtN(currentUser.dutyMinutes || 0)} perc</div>
+                      <div className="text-xs text-slate-500 mt-0.5">{(currentUser.dutyMinutes || 0) >= WEEKLY_DUTY_MIN ? `✓ Heti minimum (${WEEKLY_DUTY_MIN} p) teljesítve` : `Hiányzik: ${fmtN(WEEKLY_DUTY_MIN - (currentUser.dutyMinutes || 0))} perc`}</div>
+                    </div>
+                    <div className="card p-5">
+                      <div className="text-xs font-bold uppercase text-slate-400">Aktív vizsgaengedélyeid</div>
+                      <div className="flex flex-wrap gap-1 mt-2 text-[11px] font-bold">
+                        <span className={`px-2 py-0.5 rounded ${currentUser.canTakeOocExam ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-400"}`}>OOC: {currentUser.canTakeOocExam ? "✓" : "✕"}</span>
+                        <span className={`px-2 py-0.5 rounded ${currentUser.canTakeIcExam ? "bg-sky-100 text-sky-800" : "bg-slate-100 text-slate-400"}`}>IC: {currentUser.canTakeIcExam ? "✓" : "✕"}</span>
+                        <span className={`px-2 py-0.5 rounded ${currentUser.canTakeSubdeptExam ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-400"}`}>Alosztály: {currentUser.canTakeSubdeptExam ? "✓" : "✕"}</span>
+                      </div>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     <div onClick={() => setActiveTab("szabalyzat")} className="card p-6 hover:border-red-400 cursor-pointer"><Icons.Shield c="w-7 h-7 text-red-600 mb-3" /><h3 className="text-lg font-bold">Általános Szabályzat</h3><p className="text-sm text-slate-500 mt-1">Frakciószabályzat, rádiózás, járművek, hívások.</p></div>
