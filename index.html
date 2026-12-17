@@ -567,16 +567,9 @@
       const todayStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}.`;
       const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-      // Pilóta (PIC) gyors jelentés adatai
+      // Pilóta (PIC) repülési adatai (eredeti + bővített mezők)
       const [pilotName, setPilotName] = useState(currentUser?.name || "");
       const [callsign, setCallsign] = useState("OMSZ-HEMS-01");
-      const [transportedToHospital, setTransportedToHospital] = useState(true);
-      const [withOtherMedic, setWithOtherMedic] = useState(true);
-      const [isContractedParty, setIsContractedParty] = useState(false);
-      const [billingAmount, setBillingAmount] = useState("");
-      const [reportSubmitted, setReportSubmitted] = useState(false);
-
-      // Kiegészítő / orvosi keretadatok
       const [doctor, setDoctor] = useState("Dr. Nagy Anna, Légi mentőorvos");
       const [reason, setReason] = useState("Súlyos autópályás / külterületi baleset – politrauma");
       const [takeoffTime, setTakeoffTime] = useState(nowTime);
@@ -585,6 +578,11 @@
       const [lzSecurity, setLzSecurity] = useState("Igen – Földi mentőegység és Rendőrség biztosította");
       const [hospTime, setHospTime] = useState("");
       const [baseTime, setBaseTime] = useState("");
+      const [transportedToHospital, setTransportedToHospital] = useState(true);
+      const [withOtherMedic, setWithOtherMedic] = useState(true);
+      const [isContractedParty, setIsContractedParty] = useState(false);
+      const [billingAmount, setBillingAmount] = useState("");
+      const [reportSubmitted, setReportSubmitted] = useState(false);
 
       // Mentőorvosi (HEMS Doctor) sablon és szakszerű orvosi adatok
       const [docTemplatePreset, setDocTemplatePreset] = useState("trauma");
@@ -658,21 +656,46 @@
 
       const generatedPicReport = useMemo(() => {
         return `========================================================================
-LÉGIJÁRMŰ-PARANCSNOK (PIC) – GYORS BEVETÉSI JELENTÉS
+LÉGIJÁRMŰ-PARANCSNOK (PIC) – REPÜLÉSI NAPLÓ
 ========================================================================
-- Dátum: ${todayStr} ${takeoffTime || nowTime}
-- Pilóta neve: ${effectivePilot}
-- Helikopter lajstromszáma: ${callsign}
-- Riasztás helyszíne (térképről): ${spotB.name} [X: ${ptB.x}% | Y: ${ptB.y}%]
+1. ALAPADATOK ÉS SZEMÉLYZET
+- Dátum: ${todayStr}
+- Légijármű lajstromjele / hívójele: ${callsign}
+- Légijármű-parancsnok (PIC) neve, rendfokozata: ${picFull}
+- Légi mentőorvos (HEMS Doctor) neve, rendfokozata: ${doctor}
+- Riasztás jellege / indoka: ${reason}
+
+2. REPÜLÉSI ÉS MŰSZAKI ADATOK
+- Felszállás időpontja (bázisról): ${takeoffTime || "[ÓÓ:PP]"}
+- Felszálláskori üzemanyagszint: ${fuel}
+- Időjárási és látási viszonyok: ${weather}
+- Választott repülési útvonal és magasság: ${routeTxt}
+
+3. LESZÁLLÓZÓNA (LZ) ÉS HELYSZÍNI MANŐVEREZÉS
+- Leszállóhely pontos megnevezése / koordinátái: ${spotB.name} [X: ${ptB.x}% | Y: ${ptB.y}%]
+- Leszállóhely megválasztásának szakmai indoklása: ${spotB.reason}
+- Terep- és talajviszonyok: ${spotB.terrain}
+- Környező tereptárgyak és veszélyforrások: ${spotB.hazards}
+- Leszállózóna biztosítása: ${lzSecurity}
+
+4. VISSZAÉRKEZÉS ÉS MŰSZAKI ZÁRÁS
+- Kórházi heliportra való megérkezés ideje: ${hospTime || "[ÓÓ:PP]"}
+- Bázisra való visszaérkezés ideje: ${baseTime || "[ÓÓ:PP]"}
+- Összes repült idő: ${estFlightMin} perc (becsült távolság: ${distKm} km)
+- Légijármű műszaki állapota leszállás után: Sérülésmentes, üzemanyag utántöltve, következő bevetésre kész
+
+5. SZÁLLÍTÁS, SZEMÉLYZET ÉS SZÁMLÁZÁS
 - Beteget beszállította kórházba: ${transportedToHospital ? "Igen" : "Nem"}
 - Ment-e vele másik mentős a helyszínre: ${withOtherMedic ? "Igen" : "Nem"}
 - Szerződött fél volt: ${isContractedParty ? "Igen" : "Nem"}
 - Ellátás / számlázási összeg: ${billingText}
+
+Aláírás (PIC): ${effectivePilot}
 ========================================================================`;
-      }, [todayStr, takeoffTime, nowTime, effectivePilot, callsign, spotB, ptB, transportedToHospital, withOtherMedic, isContractedParty, billingText]);
+      }, [todayStr, callsign, picFull, doctor, reason, takeoffTime, fuel, weather, routeTxt, spotB, ptB, lzSecurity, hospTime, baseTime, estFlightMin, distKm, transportedToHospital, withOtherMedic, isContractedParty, billingText, effectivePilot]);
 
       const handleSubmitPilotReport = async (e) => {
-        e.preventDefault();
+        if (e && e.preventDefault) e.preventDefault();
         if (!effectivePilot.trim() || !callsign.trim()) {
           alert("Add meg a pilóta nevét és a helikopter lajstromszámát!");
           return;
@@ -787,81 +810,76 @@ Aláírás (HEMS Doctor): ${doctor}
             </div>
 
             <div className="xl:col-span-7 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Pilóta neve (PIC)</label><input type="text" value={pilotName} onChange={(e) => setPilotName(e.target.value)} placeholder="Pilóta IC neve" className="inp bg-white text-xs font-semibold" /></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Lajstromjel / Hívójel</label><input type="text" value={callsign} onChange={(e) => setCallsign(e.target.value)} className="inp bg-white text-xs font-semibold" /></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Légi mentőorvos (HEMS Doctor)</label><input type="text" value={doctor} onChange={(e) => setDoctor(e.target.value)} className="inp bg-white text-xs" /></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Riasztás helyszíne (térképről)</label><input type="text" value={`${spotB.name} [X: ${ptB.x}% | Y: ${ptB.y}%]`} readOnly className="inp bg-emerald-50 border-emerald-300 text-emerald-950 font-bold text-xs cursor-not-allowed" /></div>
+                <div className="sm:col-span-2"><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Riasztás jellege / indoka</label><input type="text" value={reason} onChange={(e) => setReason(e.target.value)} className="inp bg-white text-xs" /></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Felszállás / Üzemanyag</label><div className="flex gap-2"><input type="text" value={takeoffTime} onChange={(e) => setTakeoffTime(e.target.value)} placeholder="ÓÓ:PP" className="inp bg-white text-xs" /><input type="text" value={fuel} onChange={(e) => setFuel(e.target.value)} placeholder="100%" className="inp bg-white text-xs w-24" /></div></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Időjárási viszonyok</label><select value={weather} onChange={(e) => setWeather(e.target.value)} className="inp bg-white text-xs"><option>Tiszta égbolt, jó látási viszonyok, enyhe oldalszél</option><option>Borult égbolt, mérsékelt széllökések</option><option>Éjszakai repülés, korlátozott látási viszonyok</option></select></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Leszállózóna biztosítása</label><select value={lzSecurity} onChange={(e) => setLzSecurity(e.target.value)} className="inp bg-white text-xs"><option>Igen – Földi mentőegység és Rendőrség biztosította</option><option>Igen – Rendőrség biztosította</option><option>Igen – Földi mentőegység biztosította</option><option>Nem – Saját fedélzeti felderítéssel biztosítva</option></select></div>
+                <div><label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Kórház / Bázis visszaérkezés</label><div className="flex gap-2"><input type="text" value={hospTime} onChange={(e) => setHospTime(e.target.value)} placeholder="Kórház ÓÓ:PP" className="inp bg-white text-xs" /><input type="text" value={baseTime} onChange={(e) => setBaseTime(e.target.value)} placeholder="Bázis ÓÓ:PP" className="inp bg-white text-xs" /></div></div>
+
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/80">
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-sky-400">
+                    <input type="checkbox" checked={transportedToHospital} onChange={(e) => setTransportedToHospital(e.target.checked)} className="w-4 h-4 accent-red-600" />
+                    <span className="text-xs font-bold text-slate-800">A beteget beszállította kórházba?</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-sky-400">
+                    <input type="checkbox" checked={withOtherMedic} onChange={(e) => setWithOtherMedic(e.target.checked)} className="w-4 h-4 accent-red-600" />
+                    <span className="text-xs font-bold text-slate-800">Ment vele másik mentős a helyszínre?</span>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <label className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer ${isContractedParty ? "bg-amber-50 border-amber-400" : "bg-white border-slate-200 hover:border-amber-400"}`}>
+                    <input
+                      type="checkbox"
+                      checked={isContractedParty}
+                      onChange={(e) => {
+                        setIsContractedParty(e.target.checked);
+                        if (e.target.checked) setBillingAmount("");
+                      }}
+                      className="w-4 h-4 accent-amber-600"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Szerződött fél volt? (nem kell összeg)</span>
+                  </label>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Ellátás / számlázási összeg ($)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={isContractedParty}
+                      value={isContractedParty ? "" : billingAmount}
+                      onChange={(e) => setBillingAmount(e.target.value)}
+                      placeholder={isContractedParty ? "Szerződött fél – nem kell megadni" : "pl. 15000"}
+                      className={`inp text-xs font-semibold ${isContractedParty ? "bg-slate-200 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setReportRoleTab("pic")} className={`px-3.5 py-2 rounded-lg text-xs font-extrabold ${reportRoleTab === "pic" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}>Pilóta (PIC) Gyors Jelentés</button>
+                  <button type="button" onClick={() => setReportRoleTab("pic")} className={`px-3.5 py-2 rounded-lg text-xs font-extrabold ${reportRoleTab === "pic" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}>Pilóta (PIC) Repülési Napló</button>
                   <button type="button" onClick={() => setReportRoleTab("doctor")} className={`px-3.5 py-2 rounded-lg text-xs font-extrabold ${reportRoleTab === "doctor" ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-700"}`}>Mentőorvos (HEMS Doctor) Jegyzőkönyv</button>
                 </div>
                 <span className="text-xs font-semibold text-slate-500">Dátum: {todayStr} • Repült idő: {estFlightMin} p ({distKm} km)</span>
               </div>
 
               {reportRoleTab === "pic" ? (
-                <form onSubmit={handleSubmitPilotReport} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Pilóta neve</label>
-                      <input type="text" value={pilotName} onChange={(e) => setPilotName(e.target.value)} placeholder="Pilóta IC neve" className="inp bg-white text-sm font-semibold" required />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Helikopter lajstromszáma</label>
-                      <input type="text" value={callsign} onChange={(e) => setCallsign(e.target.value)} placeholder="pl. OMSZ-HEMS-01" className="inp bg-white text-sm font-semibold" required />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Riasztás helyszíne (automatikusan a térképről)</label>
-                      <input type="text" value={`${spotB.name} [X: ${ptB.x}% | Y: ${ptB.y}%]`} readOnly className="inp bg-emerald-50 border-emerald-300 text-emerald-950 font-bold text-xs cursor-not-allowed" />
-                    </div>
-
-                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      <label className="flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-sky-400">
-                        <input type="checkbox" checked={transportedToHospital} onChange={(e) => setTransportedToHospital(e.target.checked)} className="w-4 h-4 accent-red-600" />
-                        <span className="text-xs font-bold text-slate-800">A beteget beszállította kórházba?</span>
-                      </label>
-                      <label className="flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-sky-400">
-                        <input type="checkbox" checked={withOtherMedic} onChange={(e) => setWithOtherMedic(e.target.checked)} className="w-4 h-4 accent-red-600" />
-                        <span className="text-xs font-bold text-slate-800">Ment vele másik mentős a helyszínre?</span>
-                      </label>
-                    </div>
-
-                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
-                      <label className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer ${isContractedParty ? "bg-amber-50 border-amber-400" : "bg-white border-slate-200 hover:border-amber-400"}`}>
-                        <input
-                          type="checkbox"
-                          checked={isContractedParty}
-                          onChange={(e) => {
-                            setIsContractedParty(e.target.checked);
-                            if (e.target.checked) setBillingAmount("");
-                          }}
-                          className="w-4 h-4 accent-amber-600"
-                        />
-                        <span className="text-xs font-bold text-slate-800">Szerződött fél volt? (nincs számlázási összeg)</span>
-                      </label>
-                      <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Ellátás / számlázási összeg ($)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          disabled={isContractedParty}
-                          value={isContractedParty ? "" : billingAmount}
-                          onChange={(e) => setBillingAmount(e.target.value)}
-                          placeholder={isContractedParty ? "Szerződött fél – nem kell megadni" : "pl. 15000"}
-                          className={`inp text-sm font-semibold ${isContractedParty ? "bg-slate-200 text-slate-500 cursor-not-allowed" : "bg-white"}`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <button type="submit" className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm">
-                        <Icons.Check c="w-4 h-4" />{reportSubmitted ? "Jelentés elmentve a weboldalra!" : "Jelentés beküldése a weboldalra"}
+                    <span className="text-xs font-extrabold uppercase text-slate-600">Pilóta (PIC) által kitöltött repülési jelentés</span>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={handleSubmitPilotReport} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
+                        <Icons.Check c="w-3.5 h-3.5" />{reportSubmitted ? "Elmentve a weboldalra!" : "Jelentés beküldése"}
                       </button>
-                      <button type="button" onClick={() => copyToClipboard(generatedPicReport, setCopiedPic)} className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold ${copiedPic ? "bg-slate-900 text-white" : "bg-red-600 hover:bg-red-700 text-white"}`}>
-                        {copiedPic ? <Icons.Check c="w-3.5 h-3.5" /> : <Icons.Copy c="w-3.5 h-3.5" />}{copiedPic ? "Kimásolva!" : "Szöveg másolása"}
-                      </button>
+                      <button type="button" onClick={() => copyToClipboard(generatedPicReport, setCopiedPic)} className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold ${copiedPic ? "bg-slate-900 text-white" : "bg-red-600 hover:bg-red-700 text-white"}`}>{copiedPic ? <Icons.Check c="w-3.5 h-3.5" /> : <Icons.Copy c="w-3.5 h-3.5" />}{copiedPic ? "Pilóta jelentés kimásolva!" : "Pilóta jelentés másolása"}</button>
                     </div>
                   </div>
-
-                  <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] sm:text-xs font-mono whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed">{generatedPicReport}</pre>
+                  <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] sm:text-xs font-mono whitespace-pre-wrap max-h-72 overflow-y-auto leading-relaxed">{generatedPicReport}</pre>
 
                   {pilotReports && pilotReports.length > 0 && (
                     <div className="pt-2 space-y-2">
@@ -896,7 +914,7 @@ Aláírás (HEMS Doctor): ${doctor}
                       </div>
                     </div>
                   )}
-                </form>
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-sky-50/70 p-4 rounded-xl border border-sky-200">
@@ -2701,7 +2719,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
               {activeTab === "szabalyzat" && <DocumentViewer docData={generalRules} onUpdateDoc={(u) => { setGeneralRules(u); saveDoc("general_rules", u); appendAuditLog({ category: "documents", action: "Általános Szabályzat szerkesztése", target: u.title, details: `Fejezetek száma: ${u.chapters.length}` }); }} canEdit={canEditGeneral(currentUser.role)} />}
               {activeTab === "tananyag" && <DocumentViewer docData={studyMaterial} onUpdateDoc={(u) => { setStudyMaterial(u); saveDoc("study_material", u); appendAuditLog({ category: "documents", action: "Oktatási Kézikönyv szerkesztése", target: u.title, details: `Fejezetek száma: ${u.chapters.length}` }); }} canEdit={canEditGeneral(currentUser.role)} />}
               {activeTab === "motoros" && canSeeSubDeptMenu(currentUser.role, "motoros") && <SubDepartmentView deptData={subDepts.motoros} currentUser={currentUser} lzSpots={lzSpots} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, motoros: u })); saveDoc("subdept_motoros", u); appendAuditLog({ category: "subdept", action: "Mentőmotoros Alosztály tartalom/sablon frissítése", target: "Mentőmotoros Alosztály", details: "Felhívás, jelentésminta vagy belső szabályzat módosítva." }); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
-              {activeTab === "helikopteres" && canSeeSubDeptMenu(currentUser.role, "helikopteres") && <SubDepartmentView deptData={subDepts.helikopteres} currentUser={currentUser} lzSpots={lzSpots} pilotReports={pilotReports} onSubmitPilotReport={async (entry) => { const merged = [entry, ...(pilotReportsRef.current || [])]; setPilotReports(merged); await saveDoc("heli_pilot_reports", merged); appendAuditLog({ category: "subdept", action: "Pilóta (PIC) gyors jelentés beküldve", target: `${entry.callsign} – ${entry.pilotName}`, details: `Helyszín: ${entry.location} | Kórház: ${entry.transportedToHospital ? "Igen" : "Nem"} | Másik mentős: ${entry.withOtherMedic ? "Igen" : "Nem"} | Összeg: ${entry.isContractedParty ? "Szerződött fél" : entry.billingAmount + " $"}` }); }} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, helikopteres: u })); saveDoc("subdept_helikopteres", u); appendAuditLog({ category: "subdept", action: "Mentőhelikopteres (HEMS) tartalom/sablon frissítése", target: "Mentőhelikopteres Alosztály", details: "Felhívás, orvosi/pilóta sablon vagy belső szabályzat módosítva." }); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
+              {activeTab === "helikopteres" && canSeeSubDeptMenu(currentUser.role, "helikopteres") && <SubDepartmentView deptData={subDepts.helikopteres} currentUser={currentUser} lzSpots={lzSpots} pilotReports={pilotReports} onSubmitPilotReport={async (entry) => { const merged = [entry, ...(pilotReportsRef.current || [])]; setPilotReports(merged); await saveDoc("heli_pilot_reports", merged); appendAuditLog({ category: "subdept", action: "Pilóta (PIC) jelentés beküldve", target: `${entry.callsign} – ${entry.pilotName}`, details: `Helyszín: ${entry.location} | Kórház: ${entry.transportedToHospital ? "Igen" : "Nem"} | Másik mentős: ${entry.withOtherMedic ? "Igen" : "Nem"} | Összeg: ${entry.isContractedParty ? "Szerződött fél" : entry.billingAmount + " $"}` }); }} onUpdateDept={(u) => { setSubDepts((p) => ({ ...p, helikopteres: u })); saveDoc("subdept_helikopteres", u); appendAuditLog({ category: "subdept", action: "Mentőhelikopteres (HEMS) tartalom/sablon frissítése", target: "Mentőhelikopteres Alosztály", details: "Felhívás, orvosi/pilóta sablon vagy belső szabályzat módosítva." }); }} onOpenExam={() => { setExamInitialTab("official"); setActiveTab("vizsgak"); }} />}
               {activeTab === "dutystats" && <DutyStatistics users={users} currentUser={currentUser} onResetSingleTotalDuty={resetSingleTotalDuty} onResetAllTotalDuty={resetAllTotalDuty} />}
               {activeTab === "auditlogs" && canViewAuditLogs(currentUser.role) && <AuditLogViewer logs={auditLogs} onRefresh={() => fetchAll(false)} syncing={syncing} />}
 
