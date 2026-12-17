@@ -9984,6 +9984,29 @@ A GitHubon az omsz-porta repóban nyisd meg az index.html fájlt a ceruza (Edit 
 
 A Netlify frissítése után nyomj egy Ctrl + F5 teljes frissítést a böngészőben.
 
+ezt a jelentést bárki meg tudja írni és kimásolni hogy ic be lehesen másolni a tabletbe de csak az tudja szerkeszteni aki megírta
+
+Your HTML file is ready
+
+A(z) HTML ikonja
+index-omsz-v14
+ HTML 
+Elkészült az index-omsz-v14.html frissítés: a Gyors IC Esetjelentés-generátor mostantól úgy működik, hogy bárki megírhatja és egy kattintással kimásolhatja az IC tabletbe, de a mentett jelentést kizárólag az a felhasználó szerkesztheti, aki megírta.
+
+Mi változott az index-omsz-v14.html-ben?
+Bárki írhat és másolhat tabletbe: Az űrlapot bármely bejelentkezett tag kitöltheti, és a Másolás tabletbe gombbal azonnal vágólapra másolhatja a kész IC jelentést.
+
+Szerzőhöz kötött szerkesztés: A Jelentés mentése gombbal mentett jelentések (ic_case_reports a Supabase-ben) alatt mindenki látja a Másolás tabletbe gombot, de a Szerkesztés gomb csak a bejegyzés készítőjének (authorId === currentUser.id) jelenik meg — másoknál lakat jelzi, hogy csak a szerző szerkesztheti, és a mentési logika is ellenőrzi ezt.
+
+Élesítés a GitHubon
+Töltsd le az index-omsz-v14.html fájlt, nyisd meg, és másold ki a teljes tartalmát (Ctrl + A, Ctrl + C).
+
+A GitHubon az omsz-porta repóban nyisd meg az index.html fájlt a ceruza (Edit this file) ikonnal, cseréld le a régi kódot az újra (Ctrl + A, Delete, Ctrl + V), majd kattints a Commit changes gombra.
+
+A Netlify frissítése után nyomj egy Ctrl + F5 teljes frissítést a böngészőben.
+
+ezt vedd ki hogy ilyen legyen
+
 
 Korlát elérve. Visszaáll ekkor: dec. 18.
 Korlát elérve · Visszaáll ekkor: dec. 18.
@@ -9996,7 +10019,6 @@ Frissítés
 
 A Gemini egy mesterséges intelligencia, amely hibázhat (többek között személyekkel kapcsolatban is). Az Ön adatainak védelme és a GeminiÚj ablakban nyílik meg
 
-Feldolgozva és elemezve a kódban
 <!DOCTYPE html>
 <html lang="hu">
 <head>
@@ -11075,8 +11097,8 @@ Aláírás (HEMS Doctor): ${doctor}
     
     // 1. RP-SEGÉDEK, GYORS RÁDIÓMÁSOLÓ ÉS VITÁLIS ÉRTÉK ELLENŐRZŐ
     
-    // GYORS IC ESETJELENTÉS-GENERÁTOR (SIMA MENTŐSÖKNEK ÉS MINDEN EGYSÉGNEK)
-    const QuickIcReportGenerator = ({ currentUser }) => {
+    // GYORS IC ESETJELENTÉS-GENERÁTOR (BÁRKI ÍRHATJA/MÁSOLHATJA, CSAK A SZERZŐ SZERKESZTHETI)
+    const QuickIcReportGenerator = ({ currentUser, icReports = [], onSaveIcReport }) => {
       const getNow = () => {
         const d = new Date();
         return {
@@ -11087,6 +11109,7 @@ Aláírás (HEMS Doctor): ${doctor}
       const initNow = getNow();
       const roleLabel = ROLES[currentUser?.role]?.label || "Mentős";
 
+      const [editingId, setEditingId] = useState(null);
       const [dateStr, setDateStr] = useState(initNow.date);
       const [timeStr, setTimeStr] = useState(initNow.time);
       const [unitId, setUnitId] = useState(currentUser?.badgeNumber || "M-04");
@@ -11099,7 +11122,58 @@ Aláírás (HEMS Doctor): ${doctor}
       const [interventions, setInterventions] = useState("Állapotfelmérés, kisebb sebek ellátása");
       const [closure, setClosure] = useState("Helyszínen ellátva, saját felelősségre távozott");
       const [billingNote, setBillingNote] = useState("További ellátást nem kért");
-      const [copied, setCopied] = useState(false);
+      const [copiedKey, setCopiedKey] = useState("");
+      const [savedBanner, setSavedBanner] = useState(false);
+
+      const buildReportText = (rep) => {
+        return `Dátum és időpont: ${rep.dateStr} | ${rep.timeStr}
+
+Egység / Mentőautó azonosító: ${rep.unitId || "[Egység]"}
+
+Ellátó(k) neve és rendfokozata: ${rep.staff || "[Név – Rang]"}
+
+Helyszín: ${rep.location || "[Helyszín]"}
+
+Sérült / Páciens neve: ${rep.patientName || "[Beteg IC neve]"}
+
+Eset típusa / Bejelentés: ${rep.caseType || "[Eset típusa]"}
+
+Diagnózis / Sérülések: ${rep.diagnosis || "[Diagnózis]"}
+
+Állapot kiérkezéskor: ${rep.statusArrival || "[Állapot]"}
+
+Helyszíni / Kórházi beavatkozások: ${rep.interventions || "[Beavatkozások]"}
+
+Eset lezárása: ${rep.closure || "[Lezárás]"}
+
+Számla / Megjegyzés: ${rep.billingNote || "További ellátást nem kért"}`;
+      };
+
+      const draftData = {
+        dateStr,
+        timeStr,
+        unitId: unitId.trim(),
+        staff: staff.trim(),
+        location: location.trim(),
+        patientName: patientName.trim(),
+        caseType: caseType.trim(),
+        diagnosis: diagnosis.trim(),
+        statusArrival: statusArrival.trim(),
+        interventions: interventions.trim(),
+        closure: closure.trim(),
+        billingNote: billingNote.trim(),
+      };
+
+      const generatedReport = useMemo(() => buildReportText(draftData), [dateStr, timeStr, unitId, staff, location, patientName, caseType, diagnosis, statusArrival, interventions, closure, billingNote]);
+
+      const copyText = (key, text) => {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(() => { setCopiedKey(key); setTimeout(() => setCopiedKey(""), 2000); });
+        } else {
+          const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+          setCopiedKey(key); setTimeout(() => setCopiedKey(""), 2000);
+        }
+      };
 
       const applyPreset = (preset) => {
         const n = getNow();
@@ -11136,37 +11210,52 @@ Aláírás (HEMS Doctor): ${doctor}
         }
       };
 
-      const generatedReport = useMemo(() => {
-        return `Dátum és időpont: ${dateStr} | ${timeStr}
+      const startEditReport = (rep) => {
+        if (!rep || rep.authorId !== currentUser?.id) return;
+        setEditingId(rep.id);
+        setDateStr(rep.dateStr || initNow.date);
+        setTimeStr(rep.timeStr || initNow.time);
+        setUnitId(rep.unitId || "");
+        setStaff(rep.staff || "");
+        setLocation(rep.location || "");
+        setPatientName(rep.patientName || "");
+        setCaseType(rep.caseType || "");
+        setDiagnosis(rep.diagnosis || "");
+        setStatusArrival(rep.statusArrival || "");
+        setInterventions(rep.interventions || "");
+        setClosure(rep.closure || "");
+        setBillingNote(rep.billingNote || "");
+      };
 
-Egység / Mentőautó azonosító: ${unitId.trim() || "[Egység]"}
+      const cancelEditReport = () => {
+        const n = getNow();
+        setEditingId(null);
+        setDateStr(n.date);
+        setTimeStr(n.time);
+        setPatientName("");
+      };
 
-Ellátó(k) neve és rendfokozata: ${staff.trim() || "[Név – Rang]"}
-
-Helyszín: ${location.trim() || "[Helyszín]"}
-
-Sérült / Páciens neve: ${patientName.trim() || "[Beteg IC neve]"}
-
-Eset típusa / Bejelentés: ${caseType.trim() || "[Eset típusa]"}
-
-Diagnózis / Sérülések: ${diagnosis.trim() || "[Diagnózis]"}
-
-Állapot kiérkezéskor: ${statusArrival.trim() || "[Állapot]"}
-
-Helyszíni / Kórházi beavatkozások: ${interventions.trim() || "[Beavatkozások]"}
-
-Eset lezárása: ${closure.trim() || "[Lezárás]"}
-
-Számla / Megjegyzés: ${billingNote.trim() || "További ellátást nem kért"}`;
-      }, [dateStr, timeStr, unitId, staff, location, patientName, caseType, diagnosis, statusArrival, interventions, closure, billingNote]);
-
-      const copyReport = () => {
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(generatedReport).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-        } else {
-          const ta = document.createElement("textarea"); ta.value = generatedReport; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
-          setCopied(true); setTimeout(() => setCopied(false), 2000);
+      const handleSaveReport = async () => {
+        if (!onSaveIcReport) return;
+        const isUpdate = Boolean(editingId);
+        const existing = isUpdate ? (icReports || []).find((x) => x.id === editingId) : null;
+        if (isUpdate && existing && existing.authorId !== currentUser?.id) {
+          alert("Csak az a felhasználó szerkesztheti ezt a jelentést, aki megírta!");
+          return;
         }
+        const record = {
+          id: isUpdate ? editingId : "icrep-" + Date.now(),
+          authorId: existing?.authorId || currentUser?.id || "anon",
+          authorName: existing?.authorName || currentUser?.name || "Mentős",
+          authorBadge: existing?.authorBadge || currentUser?.badgeNumber || "OMSZ-000",
+          savedAt: `${getNow().date} ${getNow().time}`,
+          ...draftData,
+        };
+        await onSaveIcReport(record, isUpdate);
+        setEditingId(null);
+        setPatientName("");
+        setSavedBanner(true);
+        setTimeout(() => setSavedBanner(false), 2500);
       };
 
       const quickLocations = [
@@ -11186,100 +11275,165 @@ Számla / Megjegyzés: ${billingNote.trim() || "További ellátást nem kért"}`
             <div className="flex items-center gap-2.5">
               <span className="p-2 rounded-lg bg-red-600 text-white"><Icons.File c="w-5 h-5" /></span>
               <div>
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">Gyors IC Esetjelentés-generátor</h3>
-                <p className="text-xs text-slate-300">Kattints egy esetsablonra, írd be a beteg nevét (és ha kell a helyszínt), majd 1 kattintással másold ki a kész jelentést!</p>
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">Gyors IC Esetjelentés-generátor (Tablethez)</h3>
+                <p className="text-xs text-slate-300">Bárki megírhatja és kimásolhatja az IC tabletbe – mentés után <strong>csak a készítője szerkesztheti</strong>.</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => { const n = getNow(); setDateStr(n.date); setTimeStr(n.time); }}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-400 border border-slate-700"
-            >Mostani idő frissítése</button>
+            <div className="flex items-center gap-2">
+              {editingId && (
+                <button type="button" onClick={cancelEditReport} className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">Szerkesztés megszakítása</button>
+              )}
+              <button
+                type="button"
+                onClick={() => { const n = getNow(); setDateStr(n.date); setTimeStr(n.time); }}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-400 border border-slate-700"
+              >Mostani idő frissítése</button>
+            </div>
           </div>
 
-          <div className="p-5 grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <div className="xl:col-span-7 space-y-4">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-extrabold uppercase text-slate-500">1. Gyors esetsablonok (1 kattintásos előtöltés):</div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => applyPreset("minor_crash")} className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold">Kisebb ütközés / sebek</button>
-                  <button type="button" onClick={() => applyPreset("fracture")} className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">Törés / szállítás</button>
-                  <button type="button" onClick={() => applyPreset("bleeding")} className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-900 text-xs font-bold">Erős vérzés / lőtt-szúrt</button>
-                  <button type="button" onClick={() => applyPreset("faint")} className="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-bold">Ájulás / eszméletvesztés</button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Dátum és időpont</label>
-                  <div className="flex gap-2">
-                    <input type="text" value={dateStr} onChange={(e) => setDateStr(e.target.value)} className="inp bg-white text-xs" />
-                    <input type="text" value={timeStr} onChange={(e) => setTimeStr(e.target.value)} className="inp bg-white text-xs w-24" />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Egység / Mentőautó azonosító</label>
-                  <input type="text" value={unitId} onChange={(e) => setUnitId(e.target.value)} placeholder="pl. M-04" className="inp bg-white text-xs font-semibold" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Ellátó(k) neve és rendfokozata</label>
-                  <input type="text" value={staff} onChange={(e) => setStaff(e.target.value)} className="inp bg-white text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Sérült / Páciens neve *</label>
-                  <input type="text" value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="pl. Carter Blackwood" className="inp bg-white text-xs font-bold border-red-300" />
-                </div>
-
-                <div className="sm:col-span-2 space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase text-slate-600">Helyszín</label>
-                  <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="pl. Paleto Bay – Favágó telep" className="inp bg-white text-xs" />
-                  <div className="flex flex-wrap gap-1.5">
-                    {quickLocations.map((loc) => (
-                      <button key={loc} type="button" onClick={() => setLocation(loc)} className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 border border-slate-300 text-[10px] font-semibold text-slate-700">{loc}</button>
-                    ))}
+          <div className="p-5 space-y-5">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div className="xl:col-span-7 space-y-4">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-extrabold uppercase text-slate-500">1. Gyors esetsablonok (1 kattintásos előtöltés):</div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => applyPreset("minor_crash")} className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold">Kisebb ütközés / sebek</button>
+                    <button type="button" onClick={() => applyPreset("fracture")} className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">Törés / szállítás</button>
+                    <button type="button" onClick={() => applyPreset("bleeding")} className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-900 text-xs font-bold">Erős vérzés / lőtt-szúrt</button>
+                    <button type="button" onClick={() => applyPreset("faint")} className="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-bold">Ájulás / eszméletvesztés</button>
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Eset típusa / Bejelentés</label>
-                  <input type="text" value={caseType} onChange={(e) => setCaseType(e.target.value)} className="inp bg-white text-xs" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Dátum és időpont</label>
+                    <div className="flex gap-2">
+                      <input type="text" value={dateStr} onChange={(e) => setDateStr(e.target.value)} className="inp bg-white text-xs" />
+                      <input type="text" value={timeStr} onChange={(e) => setTimeStr(e.target.value)} className="inp bg-white text-xs w-24" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Egység / Mentőautó azonosító</label>
+                    <input type="text" value={unitId} onChange={(e) => setUnitId(e.target.value)} placeholder="pl. M-04" className="inp bg-white text-xs font-semibold" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Ellátó(k) neve és rendfokozata</label>
+                    <input type="text" value={staff} onChange={(e) => setStaff(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Sérült / Páciens neve *</label>
+                    <input type="text" value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="pl. Carter Blackwood" className="inp bg-white text-xs font-bold border-red-300" />
+                  </div>
+
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label className="block text-[11px] font-bold uppercase text-slate-600">Helyszín</label>
+                    <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="pl. Paleto Bay – Favágó telep" className="inp bg-white text-xs" />
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickLocations.map((loc) => (
+                        <button key={loc} type="button" onClick={() => setLocation(loc)} className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 border border-slate-300 text-[10px] font-semibold text-slate-700">{loc}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Eset típusa / Bejelentés</label>
+                    <input type="text" value={caseType} onChange={(e) => setCaseType(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Állapot kiérkezéskor</label>
+                    <input type="text" value={statusArrival} onChange={(e) => setStatusArrival(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Diagnózis / Sérülések</label>
+                    <input type="text" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Helyszíni / Kórházi beavatkozások</label>
+                    <input type="text" value={interventions} onChange={(e) => setInterventions(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Eset lezárása</label>
+                    <input type="text" value={closure} onChange={(e) => setClosure(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Számla / Megjegyzés</label>
+                    <input type="text" value={billingNote} onChange={(e) => setBillingNote(e.target.value)} className="inp bg-white text-xs" />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Állapot kiérkezéskor</label>
-                  <input type="text" value={statusArrival} onChange={(e) => setStatusArrival(e.target.value)} className="inp bg-white text-xs" />
+              </div>
+
+              <div className="xl:col-span-5 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase text-slate-700">Kész IC jelentés előnézet</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveReport}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+                    >
+                      <Icons.Check c="w-4 h-4" />{savedBanner ? "Elmentve!" : (editingId ? "Módosítás mentése" : "Jelentés mentése")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyText("draft", generatedReport)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm ${copiedKey === "draft" ? "bg-slate-900 text-white" : "bg-red-600 hover:bg-red-700 text-white"}`}
+                    >
+                      {copiedKey === "draft" ? <Icons.Check c="w-4 h-4" /> : <Icons.Copy c="w-4 h-4" />}{copiedKey === "draft" ? "Kimásolva tabletbe!" : "Másolás tabletbe"}
+                    </button>
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Diagnózis / Sérülések</label>
-                  <input type="text" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} className="inp bg-white text-xs" />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Helyszíni / Kórházi beavatkozások</label>
-                  <input type="text" value={interventions} onChange={(e) => setInterventions(e.target.value)} className="inp bg-white text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Eset lezárása</label>
-                  <input type="text" value={closure} onChange={(e) => setClosure(e.target.value)} className="inp bg-white text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Számla / Megjegyzés</label>
-                  <input type="text" value={billingNote} onChange={(e) => setBillingNote(e.target.value)} className="inp bg-white text-xs" />
-                </div>
+                <pre className="flex-1 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono whitespace-pre-wrap leading-relaxed border border-slate-700">{generatedReport}</pre>
               </div>
             </div>
 
-            <div className="xl:col-span-5 flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase text-slate-700">Kész IC jelentés előnézet</span>
-                <button
-                  type="button"
-                  onClick={copyReport}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm ${copied ? "bg-emerald-600 text-white" : "bg-red-600 hover:bg-red-700 text-white"}`}
-                >
-                  {copied ? <Icons.Check c="w-4 h-4" /> : <Icons.Copy c="w-4 h-4" />}{copied ? "Jelentés kimásolva!" : "Jelentés másolása"}
-                </button>
+            {icReports && icReports.length > 0 && (
+              <div className="pt-4 border-t border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-extrabold uppercase text-slate-700">Mentett IC jelentések ({icReports.length} db) – Bárki másolhatja, csak a szerző szerkesztheti</div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
+                  {icReports.map((rep) => {
+                    const isOwner = rep.authorId === currentUser?.id;
+                    const fullTxt = buildReportText(rep);
+                    const isCopied = copiedKey === rep.id;
+                    return (
+                      <div key={rep.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-2.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-mono text-slate-500">{rep.dateStr} | {rep.timeStr}</span>
+                            <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-bold">{rep.unitId || "Egység"}</span>
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900">{rep.patientName || "Ismeretlen páciens"} – <span className="font-semibold text-slate-600">{rep.caseType}</span></div>
+                          <div className="text-[11px] text-slate-500">Helyszín: {rep.location} • Írta: <strong>{rep.authorName}</strong></div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => copyText(rep.id, fullTxt)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold ${isCopied ? "bg-emerald-600 text-white" : "bg-slate-900 hover:bg-red-600 text-white"}`}
+                          >
+                            {isCopied ? <Icons.Check c="w-3.5 h-3.5" /> : <Icons.Copy c="w-3.5 h-3.5" />}{isCopied ? "Kimásolva!" : "Másolás tabletbe"}
+                          </button>
+                          {isOwner ? (
+                            <button
+                              type="button"
+                              onClick={() => startEditReport(rep)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950"
+                            >
+                              <Icons.Edit c="w-3.5 h-3.5" />Szerkesztés
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-200/80 text-slate-500" title={`Csak ${rep.authorName} szerkesztheti`}>
+                              <Icons.Lock c="w-3 h-3" />Csak szerző szerkesztheti
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <pre className="flex-1 p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono whitespace-pre-wrap leading-relaxed border border-slate-700">{generatedReport}</pre>
-            </div>
+            )}
           </div>
         </div>
       );
@@ -12807,6 +12961,9 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
       const [pilotReports, setPilotReports] = useState([]);
       const pilotReportsRef = useRef([]);
       useEffect(() => { pilotReportsRef.current = pilotReports; }, [pilotReports]);
+      const [icReports, setIcReports] = useState([]);
+      const icReportsRef = useRef([]);
+      useEffect(() => { icReportsRef.current = icReports; }, [icReports]);
 
       const [currentUser, setCurrentUser] = useState(null);
       const [activeTab, setActiveTab] = useState("dashboard");
@@ -12912,6 +13069,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
           if (Array.isArray(dm.heli_lz_spots) && dm.heli_lz_spots.length) setLzSpots(dm.heli_lz_spots);
           if (Array.isArray(dm.audit_logs)) setAuditLogs(dm.audit_logs);
           if (Array.isArray(dm.heli_pilot_reports)) setPilotReports(dm.heli_pilot_reports);
+          if (Array.isArray(dm.ic_case_reports)) setIcReports(dm.ic_case_reports);
           setQuestionsByCat(qCat); setExamResults(lRes); setDbStatus("connected"); setDbErrorMsg("");
 
           if (restore) {
@@ -13129,7 +13287,28 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                     </div>
                   </div>
 
-                  <QuickIcReportGenerator currentUser={currentUser} />
+                  <QuickIcReportGenerator
+                    currentUser={currentUser}
+                    icReports={icReports}
+                    onSaveIcReport={async (record, isUpdate) => {
+                      const curr = icReportsRef.current || [];
+                      if (isUpdate) {
+                        const target = curr.find((x) => x.id === record.id);
+                        if (target && target.authorId !== currentUser?.id) return;
+                      }
+                      const merged = isUpdate
+                        ? curr.map((x) => (x.id === record.id ? record : x))
+                        : [record, ...curr];
+                      setIcReports(merged);
+                      await saveDoc("ic_case_reports", merged);
+                      appendAuditLog({
+                        category: "subdept",
+                        action: isUpdate ? "IC esetjelentés módosítva" : "Új IC esetjelentés mentve",
+                        target: `${record.patientName || "Páciens"} (${record.unitId || "Egység"})`,
+                        details: `Helyszín: ${record.location} | Eset: ${record.caseType}`
+                      });
+                    }}
+                  />
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     <div onClick={() => setActiveTab("szabalyzat")} className="card p-6 hover:border-red-400 cursor-pointer"><Icons.Shield c="w-7 h-7 text-red-600 mb-3" /><h3 className="text-lg font-bold">Általános Szabályzat</h3><p className="text-sm text-slate-500 mt-1">Frakciószabályzat, rádiózás, járművek, hívások.</p></div>
@@ -13195,3 +13374,5 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
   </script>
 </body>
 </html>
+index-omsz-v14.html
+Lekicsinyítette az elemet.
