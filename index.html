@@ -1076,8 +1076,8 @@ Aláírás (HEMS Doctor): ${doctor}
     
     // 1. RP-SEGÉDEK, GYORS RÁDIÓMÁSOLÓ ÉS VITÁLIS ÉRTÉK ELLENŐRZŐ
     
-    // GYORS IC ESETJELENTÉS-GENERÁTOR (ESETJELENTÉS + GYÓGYSZERELADÁSI JELENTÉS, CSAK A SZERZŐ SZERKESZTHETI)
-    const QuickIcReportGenerator = ({ currentUser, icReports = [], onSaveIcReport }) => {
+    // GYORS IC ESETJELENTÉS-GENERÁTOR (ESETJELENTÉS + GYÓGYSZERELADÁSI JELENTÉS, CSAK A SZERZŐ SZERKESZTHETI, VEZETŐSÉG TÖRÖLHETI)
+    const QuickIcReportGenerator = ({ currentUser, icReports = [], onSaveIcReport, onDeleteIcReport }) => {
       const getNow = () => {
         const d = new Date();
         return {
@@ -1087,6 +1087,7 @@ Aláírás (HEMS Doctor): ${doctor}
       };
       const initNow = getNow();
       const roleLabel = ROLES[currentUser?.role]?.label || "Mentős";
+      const isLeadership = currentUser?.role === "vezetoseg";
 
       const [reportKind, setReportKind] = useState("case"); // "case" | "medication_sale"
       const [editingId, setEditingId] = useState(null);
@@ -1270,12 +1271,19 @@ Számla / Megjegyzés: ${billingLine}`;
         setTimeout(() => setSavedBanner(false), 2500);
       };
 
+      const handleDeleteReport = async (rep) => {
+        if (!isLeadership || !onDeleteIcReport || !rep) return;
+        if (!window.confirm(`Biztosan törlöd ${rep.authorName} jelentését?`)) return;
+        if (editingId === rep.id) cancelEditReport();
+        await onDeleteIcReport(rep);
+      };
+
       return (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">IC Jelentés (Tablethez)</h3>
-              <p className="text-xs text-slate-300">Bárki kitöltheti és kimásolhatja – a mentett jelentéseket csak a készítőjük szerkesztheti.</p>
+              <p className="text-xs text-slate-300">Bárki kitöltheti és kimásolhatja – a mentett jelentéseket a készítőjük szerkesztheti, a Vezetőség bárkiét törölheti.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-xl bg-slate-800 p-1 border border-slate-700">
@@ -1434,7 +1442,7 @@ Számla / Megjegyzés: ${billingLine}`;
             <div className="pt-5 border-t border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">Megírt jelentések ({(icReports || []).length})</h4>
-                <span className="text-[11px] text-slate-500">Csak az a felhasználó szerkesztheti, aki megírta</span>
+                <span className="text-[11px] text-slate-500">Szerkesztés: készítő • Törlés: Vezetőség</span>
               </div>
 
               {!icReports || icReports.length === 0 ? (
@@ -1459,7 +1467,7 @@ Számla / Megjegyzés: ${billingLine}`;
                           <div className="text-[11px] text-slate-500">Megírta: <strong>{rep.authorName}</strong></div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => copyText(rep.id, fullTxt)}
@@ -1468,15 +1476,26 @@ Számla / Megjegyzés: ${billingLine}`;
                             {isCopied ? <Icons.Check c="w-3.5 h-3.5" /> : <Icons.Copy c="w-3.5 h-3.5" />}{isCopied ? "Kimásolva!" : "Másolás tabletbe"}
                           </button>
 
-                          {isOwner && (
-                            <button
-                              type="button"
-                              onClick={() => startEditReport(rep)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950"
-                            >
-                              <Icons.Edit c="w-3.5 h-3.5" />Szerkesztés
-                            </button>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {isOwner && (
+                              <button
+                                type="button"
+                                onClick={() => startEditReport(rep)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950"
+                              >
+                                <Icons.Edit c="w-3.5 h-3.5" />Szerkesztés
+                              </button>
+                            )}
+                            {isLeadership && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteReport(rep)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
+                              >
+                                <Icons.Trash c="w-3.5 h-3.5" />Törlés
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -3392,6 +3411,19 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                         action: isUpdate ? "IC esetjelentés módosítva" : "Új IC esetjelentés mentve",
                         target: `${record.patientName || "Páciens"} (${record.unitId || "Egység"})`,
                         details: `Helyszín: ${record.location} | Eset: ${record.caseType}`
+                      });
+                    }}
+                    onDeleteIcReport={async (rep) => {
+                      if (currentUser?.role !== "vezetoseg") return;
+                      const curr = icReportsRef.current || [];
+                      const merged = curr.filter((x) => x.id !== rep.id);
+                      setIcReports(merged);
+                      await saveDoc("ic_case_reports", merged);
+                      appendAuditLog({
+                        category: "subdept",
+                        action: "IC jelentés törölve (Vezetőség)",
+                        target: `${rep.authorName} – ${rep.patientName || "Páciens"}`,
+                        details: `Típus: ${rep.kind === "medication_sale" ? "Gyógyszereladás" : "Esetjelentés"} | Dátum: ${rep.savedAt || rep.dateStr || ""}`
                       });
                     }}
                   />
