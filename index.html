@@ -1583,14 +1583,12 @@ Számla / Megjegyzés: ${billingLine}`;
     };
 
     // 1-KATTINTÁSOS /ME + /DO ESET-ASSZISZTENS (PROTOKOLL GOMBOK + EGYEDI PANASZ GENERÁTOR)
-    const CaseRpAssistantCard = ({ currentUser, onSendToNpc }) => {
+    const CaseRpAssistantCard = ({ currentUser }) => {
       const [selectedCase, setSelectedCase] = useState("gunshot_stabilize");
       const [patientName, setPatientName] = useState("");
-      const [severity, setSeverity] = useState("sulyos"); // "konnyu" | "kozepes" | "sulyos"
       const [customComplaint, setCustomComplaint] = useState("");
       const [customArea, setCustomArea] = useState("");
       const [copiedKey, setCopiedKey] = useState("");
-      const [npcAddedMsg, setNpcAddedMsg] = useState("");
 
       const presets = {
         general_exam: {
@@ -1698,17 +1696,6 @@ Számla / Megjegyzés: ${billingLine}`;
         return header ? `${header}\n${body}` : body;
       }, [patientName, isCustom, customComplaint, activePreset, steps]);
 
-      const handleSendToNpc = async () => {
-        if (!onSendToNpc) return;
-        const label = isCustom ? (customComplaint.trim() || "Egyedi panasz") : activePreset.label;
-        await onSendToNpc({
-          diagnosis: patientName.trim() ? `${label} (${patientName.trim()})` : label,
-          severity,
-        });
-        setNpcAddedMsg("Átküldve a Napzáró ((NPC)) fülre (add meg a Ft összeget)!");
-        setTimeout(() => setNpcAddedMsg(""), 2500);
-      };
-
       return (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
@@ -1733,7 +1720,7 @@ Számla / Megjegyzés: ${billingLine}`;
                   <button
                     key={key}
                     type="button"
-                    onClick={() => { setSelectedCase(key); setSeverity(p.defaultSev); }}
+                    onClick={() => { setSelectedCase(key); }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${active ? "bg-slate-900 text-amber-400 border-slate-900 shadow-sm" : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"}`}
                   >{p.label}</button>
                 );
@@ -1770,29 +1757,9 @@ Számla / Megjegyzés: ${billingLine}`;
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 items-end">
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Páciens neve (opcionális)</label>
-                <input type="text" value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="pl. Kiss János" className="inp bg-white text-xs" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Napzáró súlyosság</label>
-                <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="inp bg-white text-xs font-bold">
-                  <option value="konnyu">Könnyű</option>
-                  <option value="kozepes">Közepes</option>
-                  <option value="sulyos">Súlyos</option>
-                </select>
-              </div>
-              <div>
-                {onSendToNpc && (
-                  <button
-                    type="button"
-                    onClick={handleSendToNpc}
-                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm"
-                  >+ Átküldés Napzáró ((NPC))-be</button>
-                )}
-              </div>
-              {npcAddedMsg && <div className="md:col-span-3 text-xs font-bold text-emerald-700">✓ {npcAddedMsg}</div>}
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Páciens neve (opcionális – a teljes szekvencia fejlécéhez)</label>
+              <input type="text" value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="pl. Kiss János" className="inp bg-white text-xs" />
             </div>
 
             <div className="space-y-3">
@@ -4042,25 +4009,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                       <p className="text-sm text-slate-300 mt-1">1-kattintásos protokollok és egyedi panasz alapú /me + /do generátor, közvetlen Napzáró ((NPC)) átküldéssel.</p>
                     </div>
                   </div>
-                  <CaseRpAssistantCard
-                    currentUser={currentUser}
-                    onSendToNpc={async ({ diagnosis, severity }) => {
-                      const uid = currentUser?.id || "anon";
-                      const curr = (npcCasesMapRef.current || {})[uid] || [];
-                      const now = new Date();
-                      const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-                      const newItem = {
-                        id: "npc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
-                        time: timeStr,
-                        diagnosis,
-                        severity,
-                        amount: 0,
-                      };
-                      const updatedMap = { ...(npcCasesMapRef.current || {}), [uid]: [...curr, newItem] };
-                      setNpcCasesMap(updatedMap);
-                      await saveDoc("npc_daily_cases", updatedMap);
-                    }}
-                  />
+                  <CaseRpAssistantCard currentUser={currentUser} />
                 </div>
               )}
 
