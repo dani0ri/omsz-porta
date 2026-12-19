@@ -1694,11 +1694,8 @@ Számla / Megjegyzés: ${billingLine}`;
 
       const fullSequenceText = useMemo(() => {
         const header = patientName.trim() ? `[${patientName.trim()} – ${isCustom ? (customComplaint.trim() || "Egyedi panasz") : activePreset.label}]` : "";
-        const body = steps.map((s) => `${s.me}
-${s.doTxt}`).join("
-");
-        return header ? `${header}
-${body}` : body;
+        const body = steps.map((s) => `${s.me}\n${s.doTxt}`).join("\n");
+        return header ? `${header}\n${body}` : body;
       }, [patientName, isCustom, customComplaint, activePreset, steps]);
 
       const handleSendToNpc = async () => {
