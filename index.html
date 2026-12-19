@@ -1582,6 +1582,254 @@ Számla / Megjegyzés: ${billingLine}`;
       );
     };
 
+    // 1-KATTINTÁSOS /ME + /DO ESET-ASSZISZTENS (PROTOKOLL GOMBOK + EGYEDI PANASZ GENERÁTOR)
+    const CaseRpAssistantCard = ({ currentUser, onSendToNpc }) => {
+      const [selectedCase, setSelectedCase] = useState("gunshot_stabilize");
+      const [patientName, setPatientName] = useState("");
+      const [severity, setSeverity] = useState("sulyos"); // "konnyu" | "kozepes" | "sulyos"
+      const [customComplaint, setCustomComplaint] = useState("");
+      const [customArea, setCustomArea] = useState("");
+      const [copiedKey, setCopiedKey] = useState("");
+      const [npcAddedMsg, setNpcAddedMsg] = useState("");
+
+      const presets = {
+        general_exam: {
+          label: "Általános vizsgálat",
+          defaultSev: "konnyu",
+          badge: "bg-sky-100 text-sky-900 border-sky-300",
+          steps: [
+            { title: "1. Érkezés / ABCDE", me: "/me odalép a beteghez, bemutatkozik, felméri az eszméletét, légzését és keringését, majd ellenőrzi a pupillareakciót.", doTxt: "/do A beteg eszméleténél van vagy enyhén zavart, a légút szabad, az alapvető vitális értékek mérhetők." },
+            { title: "2. Műszeres mérés", me: "/me felhelyezi a vérnyomásmérő mandzsettát, a pulzoximétert és elvégzi a vércukor- valamint EKG-ellenőrzést.", doTxt: "/do A monitoron látható a vérnyomás, a pulzus, az SpO₂ és a vércukorszint; nincs azonnali életveszély." },
+            { title: "3. Lezárás / Tanácsadás", me: "/me összegzi a vizsgálati eredményeket a betegnek, szükség esetén fájdalomcsillapítót vagy további kivizsgálást javasol.", doTxt: "/do A vizsgálat lezárva, a beteg tájékoztatva a további teendőkről." },
+          ],
+        },
+        gunshot_stabilize: {
+          label: "Lőtt sérülés – helyszíni stabilizálás",
+          defaultSev: "sulyos",
+          badge: "bg-red-100 text-red-900 border-red-300",
+          steps: [
+            { title: "1. Biztonság & ABCDE", me: "/me ellenőrzi a helyszín biztonságát, szabaddá teszi a sérültet a ruházattól, felméri az ABCDE státuszt és azonosítja a lőcsatornát.", doTxt: "/do Aktív lőtt sérülés látható, erős vérzéssel; a légút biztosítható." },
+            { title: "2. Vérzéscsillapítás", me: "/me direkt nyomást alkalmaz a bemeneti és kimeneti nyílásra, mullpólya hengert („bucit”) helyez rá, nyomókötéssel rögzíti, szükség esetén Exacyl i.v. és Lidocain adagolását kezdi.", doTxt: "/do A külső vérzés csillapodott, átvérzés esetén újabb kötés előkészítve." },
+            { title: "3. Szállításra előkészítés", me: "/me vénabiztosítást hajt végre, Isolyte infúziót indít, rögzíti a beteget a hordágyon és jelzi a kórházi átadást.", doTxt: "/do A sérült stabilizált állapotban, szállításra alkalmasan rögzítve." },
+          ],
+        },
+        gunshot_surgery: {
+          label: "Lőtt sérülés – műtét",
+          defaultSev: "sulyos",
+          badge: "bg-rose-100 text-rose-950 border-rose-300",
+          steps: [
+            { title: "1. Műtői előkészítés", me: "/me átveszi a beteget a műtőben, ellenőrzi a monitorokat, elvégzi a bemosakodást, fertőtleníti a műtéti területet és előkészíti a szikét valamint a szívót.", doTxt: "/do A páciens altatásban/érzéstelenítésben, a műtőasztalon sterilizálva." },
+            { title: "2. Feltárás & eltávolítás", me: "/me feltárja a lőtt csatornát, óvatosan eltávolítja a lövedéket és a repeszeket, majd elvégzi a vérzéscsillapítást és szükség esetén a vérpótlást.", doTxt: "/do A lövedék/repeszek eltávolítva, a vérzés műtétileg csillapítva." },
+            { title: "3. Zárás & őrző", me: "/me rétegesen zárja a sebet, fertőtlenítővel áttörli, steril kötéssel lefedi és áthelyezi a beteget a posztoperatív őrzőbe.", doTxt: "/do A műtét sikeresen lezárva, a seb fedve, vitális paraméterek stabilak." },
+          ],
+        },
+        fracture: {
+          label: "Törés",
+          defaultSev: "kozepes",
+          badge: "bg-amber-100 text-amber-950 border-amber-300",
+          steps: [
+            { title: "1. KÉM vizsgálat", me: "/me szabaddá teszi a sérült végtagot, elvégzi a KÉM vizsgálatot (keringés, érzés, mozgás) és felméri a deformitást.", doTxt: "/do Csontfolytonossági hiány/deformitás gyanúja áll fenn; nyílt seb esetén először sebellátás történik." },
+            { title: "2. Sínrögzítés", me: "/me fájdalomcsillapítás mellett felhelyezi a megfelelő sínt vagy önkeményedő pólyát, majd rögzíti a végtagot az ízületek bevonásával.", doTxt: "/do A törött végtag stabilan sínben rögzítve, KÉM ellenőrizve." },
+            { title: "3. Átadás / Kórház", me: "/me hordágyra helyezi a beteget, és röntgen/gipszelés céljából átadja a kórházi osztálynak.", doTxt: "/do A beteg biztonságosan rögzítve a kórházi ellátásra." },
+          ],
+        },
+        contusion: {
+          label: "Zúzódás",
+          defaultSev: "konnyu",
+          badge: "bg-emerald-100 text-emerald-900 border-emerald-300",
+          steps: [
+            { title: "1. Állapotfelmérés", me: "/me megvizsgálja a zúzódott területet, kizárja a súlyosabb törést vagy belső vérzést és ellenőrzi a mozgathatóságot.", doTxt: "/do Kékes-lilás elszíneződés és duzzanat látható, törésre utaló jel nincs." },
+            { title: "2. Hűtés & pólya", me: "/me jégzselét helyez a sérült részre, majd rugalmas pólyával lazán, de stabilan lefedi.", doTxt: "/do A hűtés és a rugalmas pólya a helyén, a fájdalom mérséklődött." },
+          ],
+        },
+        car_crash: {
+          label: "Autóbalesetből fakadó probléma",
+          defaultSev: "kozepes",
+          badge: "bg-orange-100 text-orange-950 border-orange-300",
+          steps: [
+            { title: "1. Kárhely & nyakrögzítés", me: "/me biztosítja a baleseti helyszínt, felméri a sérültet, nyakrögzítőt helyez fel és ellenőrzi a fejet, mellkast, hasat és végtagokat.", doTxt: "/do Ütközés utáni állapot (esetleges ostorcsapás/zúzódás); a nyaki gerinc védett." },
+            { title: "2. Ellátás & stabilizálás", me: "/me ellátja a vérző sebeket, síneli a gyanús töréseket, oxigént és vénabiztosítást/infúziót alkalmaz a tünetek alapján.", doTxt: "/do A sérült kimentve és stabilizálva, folyamatos monitorozás mellett." },
+            { title: "3. Kórházi szállítás", me: "/me rögzíti a beteget a hordágyon, és SBAR átadással elindítja a kórházba.", doTxt: "/do A baleseti ellátás dokumentálva, szállítás folyamatban." },
+          ],
+        },
+      };
+
+      const buildCustomSteps = (complaintRaw, areaRaw) => {
+        const complaint = (complaintRaw || "").trim() || "ismeretlen panasz";
+        const area = (areaRaw || "").trim() || "érintett testtáj";
+        return [
+          {
+            title: "1. Panaszfelvétel & ABCDE",
+            me: `/me kikérdezi a pácienst a(z) „${complaint}” panaszról, ellenőrzi az eszméletet, légzést, pulzust és megvizsgálja a(z) ${area} területét.`,
+            doTxt: `/do A páciens panasza: ${complaint} (${area}). Légút és alapvető vitális értékek felmérve.`,
+          },
+          {
+            title: "2. Célzott ellátás",
+            me: `/me a(z) „${complaint}” tüneteihez igazodva megkezdi a protokoll szerinti ellátást a(z) ${area} régióban, szükség esetén fertőtlenít, kötöz vagy gyógyszerez.`,
+            doTxt: `/do A célzott ellátás megkezdve a(z) ${area} területén, a panasz enyhülése figyelhető.`,
+          },
+          {
+            title: "3. Ellenőrzés & lezárás",
+            me: `/me újra ellenőrzi a vitális paramétereket és a beteg komfortját, majd rögzíti az ellátást.`,
+            doTxt: `/do A páciens állapota stabilizált, további teendők egyeztetve.`,
+          },
+        ];
+      };
+
+      const isCustom = selectedCase === "custom";
+      const activePreset = presets[selectedCase] || presets.general_exam;
+      const steps = useMemo(
+        () => (isCustom ? buildCustomSteps(customComplaint, customArea) : activePreset.steps),
+        [isCustom, customComplaint, customArea, activePreset]
+      );
+
+      const copyLine = (key, text) => {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(() => { setCopiedKey(key); setTimeout(() => setCopiedKey(""), 1800); });
+        } else {
+          const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+          setCopiedKey(key); setTimeout(() => setCopiedKey(""), 1800);
+        }
+      };
+
+      const fullSequenceText = useMemo(() => {
+        const header = patientName.trim() ? `[${patientName.trim()} – ${isCustom ? (customComplaint.trim() || "Egyedi panasz") : activePreset.label}]` : "";
+        const body = steps.map((s) => `${s.me}
+${s.doTxt}`).join("
+");
+        return header ? `${header}
+${body}` : body;
+      }, [patientName, isCustom, customComplaint, activePreset, steps]);
+
+      const handleSendToNpc = async () => {
+        if (!onSendToNpc) return;
+        const label = isCustom ? (customComplaint.trim() || "Egyedi panasz") : activePreset.label;
+        await onSendToNpc({
+          diagnosis: patientName.trim() ? `${label} (${patientName.trim()})` : label,
+          severity,
+        });
+        setNpcAddedMsg("Átküldve a Napzáró ((NPC)) fülre (add meg a Ft összeget)!");
+        setTimeout(() => setNpcAddedMsg(""), 2500);
+      };
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">1-Kattintásos /me + /do Eset-Asszisztens</h3>
+              <p className="text-xs text-slate-300">Válassz esetet gombnyomással, vagy írd be a páciens panaszát az azonnali /me és /do sorokhoz.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyLine("all", fullSequenceText)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold ${copiedKey === "all" ? "bg-emerald-600 text-white" : "bg-red-600 hover:bg-red-700 text-white"}`}
+            >
+              {copiedKey === "all" ? <Icons.Check c="w-4 h-4" /> : <Icons.Copy c="w-4 h-4" />}{copiedKey === "all" ? "Teljes RP másolva!" : "Teljes szekvencia másolása"}
+            </button>
+          </div>
+
+          <div className="p-5 space-y-5">
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(presets).map(([key, p]) => {
+                const active = selectedCase === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => { setSelectedCase(key); setSeverity(p.defaultSev); }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${active ? "bg-slate-900 text-amber-400 border-slate-900 shadow-sm" : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"}`}
+                  >{p.label}</button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedCase("custom")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${isCustom ? "bg-red-600 text-white border-red-600 shadow-sm" : "bg-amber-50 text-amber-950 border-amber-300 hover:bg-amber-100"}`}
+              >Egyedi panasz (/me /do)</button>
+            </div>
+
+            {isCustom && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 rounded-xl bg-amber-50/70 border border-amber-300">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-amber-950 mb-1">Páciens panasza (mit mond / mi baja?)</label>
+                  <input
+                    type="text"
+                    value={customComplaint}
+                    onChange={(e) => setCustomComplaint(e.target.value)}
+                    placeholder="pl. szédül, hányinger, mellkasi szorítás, égés..."
+                    className="inp bg-white text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-amber-950 mb-1">Érintett testrész (opcionális)</label>
+                  <input
+                    type="text"
+                    value={customArea}
+                    onChange={(e) => setCustomArea(e.target.value)}
+                    placeholder="pl. bal kar, has, fej, jobb láb..."
+                    className="inp bg-white text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 items-end">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Páciens neve (opcionális)</label>
+                <input type="text" value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="pl. Kiss János" className="inp bg-white text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Napzáró súlyosság</label>
+                <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="inp bg-white text-xs font-bold">
+                  <option value="konnyu">Könnyű</option>
+                  <option value="kozepes">Közepes</option>
+                  <option value="sulyos">Súlyos</option>
+                </select>
+              </div>
+              <div>
+                {onSendToNpc && (
+                  <button
+                    type="button"
+                    onClick={handleSendToNpc}
+                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm"
+                  >+ Átküldés Napzáró ((NPC))-be</button>
+                )}
+              </div>
+              {npcAddedMsg && <div className="md:col-span-3 text-xs font-bold text-emerald-700">✓ {npcAddedMsg}</div>}
+            </div>
+
+            <div className="space-y-3">
+              {steps.map((st, i) => {
+                const kMe = `me-${i}`;
+                const kDo = `do-${i}`;
+                return (
+                  <div key={i} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="text-xs font-extrabold uppercase text-slate-800">{st.title}</div>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-white border border-slate-200">
+                      <code className="text-xs text-slate-900 font-mono break-words">{st.me}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyLine(kMe, st.me)}
+                        className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold ${copiedKey === kMe ? "bg-emerald-600 text-white" : "bg-slate-900 hover:bg-red-600 text-white"}`}
+                      >{copiedKey === kMe ? <Icons.Check c="w-3 h-3" /> : <Icons.Copy c="w-3 h-3" />}{copiedKey === kMe ? "Másolva!" : "/me másolás"}</button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50/60 border border-amber-200">
+                      <code className="text-xs text-slate-900 font-mono break-words">{st.doTxt}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyLine(kDo, st.doTxt)}
+                        className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold ${copiedKey === kDo ? "bg-emerald-600 text-white" : "bg-amber-500 hover:bg-amber-400 text-slate-950"}`}
+                      >{copiedKey === kDo ? <Icons.Check c="w-3 h-3" /> : <Icons.Copy c="w-3 h-3" />}{copiedKey === kDo ? "Másolva!" : "/do másolás"}</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     // NAPZÁRÓ ((NPC)) JELENTÉS-GENERÁTOR (KÖNNYŰ / KÖZEPES / SÚLYOS SZÁMLÁLÓ + ÖSSZESÍTŐ)
     const NpcDailyReportGenerator = ({ currentUser, npcItems = [], onSaveNpcItems, onSaveIcReport }) => {
       const [diagnosis, setDiagnosis] = useState("");
@@ -3727,6 +3975,25 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                       <p className="text-sm text-slate-300 mt-1">Bárki kitöltheti és kimásolhatja az IC tabletbe – mentés után kizárólag a készítője szerkesztheti.</p>
                     </div>
                   </div>
+                  <CaseRpAssistantCard
+                    currentUser={currentUser}
+                    onSendToNpc={async ({ diagnosis, severity }) => {
+                      const uid = currentUser?.id || "anon";
+                      const curr = (npcCasesMapRef.current || {})[uid] || [];
+                      const now = new Date();
+                      const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+                      const newItem = {
+                        id: "npc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+                        time: timeStr,
+                        diagnosis,
+                        severity,
+                        amount: 0,
+                      };
+                      const updatedMap = { ...(npcCasesMapRef.current || {}), [uid]: [...curr, newItem] };
+                      setNpcCasesMap(updatedMap);
+                      await saveDoc("npc_daily_cases", updatedMap);
+                    }}
+                  />
                   <QuickIcReportGenerator
                     currentUser={currentUser}
                     icReports={icReports}
