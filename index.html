@@ -3844,6 +3844,7 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
         { id: "helikopteres", label: "Mentőhelikopteres Alosztály", icon: Icons.Helicopter, vis: canSeeSubDeptMenu(currentUser.role, "helikopteres"), badge: currentUser.role === "mentos" ? "Felhívás" : "Alosztály" },
         { id: "jelentes", label: "Jelentés", icon: Icons.File, vis: true },
         { id: "napzaro", label: "Napzáró ((NPC)) jelentés", icon: Icons.Chart, vis: true },
+        { id: "medo", label: "/me /do Segéd", icon: Icons.Code, vis: true },
         { id: "vizsgak", label: "Vizsgarendszer", icon: Icons.Clip, vis: true },
         { id: "dutystats", label: "Duty Statisztika", icon: Icons.Chart, vis: true },
         { id: "felhasznalok", label: "Felhasználók kezelése", icon: Icons.Users, vis: canManageUsers(currentUser.role), badge: "Admin" },
@@ -3972,25 +3973,6 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                       <p className="text-sm text-slate-300 mt-1">Bárki kitöltheti és kimásolhatja az IC tabletbe – mentés után kizárólag a készítője szerkesztheti.</p>
                     </div>
                   </div>
-                  <CaseRpAssistantCard
-                    currentUser={currentUser}
-                    onSendToNpc={async ({ diagnosis, severity }) => {
-                      const uid = currentUser?.id || "anon";
-                      const curr = (npcCasesMapRef.current || {})[uid] || [];
-                      const now = new Date();
-                      const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-                      const newItem = {
-                        id: "npc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
-                        time: timeStr,
-                        diagnosis,
-                        severity,
-                        amount: 0,
-                      };
-                      const updatedMap = { ...(npcCasesMapRef.current || {}), [uid]: [...curr, newItem] };
-                      setNpcCasesMap(updatedMap);
-                      await saveDoc("npc_daily_cases", updatedMap);
-                    }}
-                  />
                   <QuickIcReportGenerator
                     currentUser={currentUser}
                     icReports={icReports}
@@ -4044,6 +4026,37 @@ ALTER TABLE public.omsz_exam_results ADD COLUMN IF NOT EXISTS details JSONB;`}
                     onSaveNpcItems={async (nextItems) => {
                       const uid = currentUser?.id || "anon";
                       const updatedMap = { ...(npcCasesMapRef.current || {}), [uid]: nextItems };
+                      setNpcCasesMap(updatedMap);
+                      await saveDoc("npc_daily_cases", updatedMap);
+                    }}
+                  />
+                </div>
+              )}
+
+              {activeTab === "medo" && (
+                <div className="space-y-6">
+                  <div className="bg-[#0F172A] text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                      <div className="inline-flex px-3 py-1 rounded-full bg-white/10 text-[#F59E0B] text-xs font-bold mb-2">RP Segédeszköz</div>
+                      <h2 className="text-2xl font-extrabold">/me /do Segéd</h2>
+                      <p className="text-sm text-slate-300 mt-1">1-kattintásos protokollok és egyedi panasz alapú /me + /do generátor, közvetlen Napzáró ((NPC)) átküldéssel.</p>
+                    </div>
+                  </div>
+                  <CaseRpAssistantCard
+                    currentUser={currentUser}
+                    onSendToNpc={async ({ diagnosis, severity }) => {
+                      const uid = currentUser?.id || "anon";
+                      const curr = (npcCasesMapRef.current || {})[uid] || [];
+                      const now = new Date();
+                      const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+                      const newItem = {
+                        id: "npc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+                        time: timeStr,
+                        diagnosis,
+                        severity,
+                        amount: 0,
+                      };
+                      const updatedMap = { ...(npcCasesMapRef.current || {}), [uid]: [...curr, newItem] };
                       setNpcCasesMap(updatedMap);
                       await saveDoc("npc_daily_cases", updatedMap);
                     }}
